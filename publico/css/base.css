@@ -1,0 +1,222 @@
+/* Estructura compartida por el tablero del admin y el terminal del Bro.
+   Nada de tablas: listas con aire, una acción principal por pantalla,
+   tipografía grande y números que se leen con sol y con guantes. */
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+
+body {
+  margin: 0;
+  background: var(--fondo);
+  color: var(--tinta);
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3 { margin: 0; font-weight: 700; letter-spacing: -0.02em; }
+h1 { font-size: clamp(28px, 4vw, 40px); }
+h2 { font-size: 22px; }
+h3 { font-size: 18px; }
+p { margin: 0; }
+
+/* ------------------------------------------------------------------ marca */
+.marca {
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+.marca i { font-style: normal; color: var(--acento); }
+
+/* ---------------------------------------------------------------- lienzos */
+.centro {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.hoja {
+  width: 100%;
+  max-width: 420px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 26px;
+  padding: 32px 28px;
+  box-shadow: var(--sombra);
+}
+
+.pagina {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 24px 80px;
+}
+
+.barra {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--borde);
+  position: sticky;
+  top: 0;
+  background: color-mix(in srgb, var(--fondo) 88%, transparent);
+  backdrop-filter: blur(14px);
+  z-index: 20;
+}
+.barra .crece { flex: 1; }
+
+/* ---------------------------------------------------------------- tarjetas */
+.tarjeta {
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 24px;
+  padding: 24px;
+}
+
+.tarjetas {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+/* ------------------------------------------------------------------- lista */
+/* Esto reemplaza a la tabla. Cada renglón es una ficha tocable, no una fila. */
+.lista { display: grid; gap: 12px; }
+
+.renglon {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 20px;
+  padding: 18px 20px;
+  text-align: left;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.renglon.tocable { cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+.renglon.tocable:hover { border-color: var(--borde-fuerte); transform: translateY(-1px); }
+.renglon .crece { flex: 1; min-width: 0; }
+.renglon .nombre { font-size: 19px; font-weight: 600; }
+.renglon .al-pie { color: var(--tinta-suave); font-size: 15px; }
+
+.numero {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 56px;
+  padding: 0 10px;
+  border-radius: 18px;
+  background: var(--superficie-alta);
+  border: 1px solid var(--borde);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--tinta-suave);
+  letter-spacing: -0.02em;
+}
+.numero.propio { background: var(--acento); color: var(--sobre-acento); border-color: transparent; }
+
+/* ----------------------------------------------------------------- campos */
+.campo { display: grid; gap: 8px; margin-bottom: 18px; }
+.campo span { font-size: 15px; color: var(--tinta-suave); }
+.campo input {
+  background: var(--superficie-alta);
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  padding: 16px 18px;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 18px;
+}
+.campo input:focus {
+  outline: none;
+  border-color: var(--acento);
+}
+
+/* ---------------------------------------------------------------- botones */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 999px;          /* píldora, nada de formas cúbicas */
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.boton:disabled { opacity: 0.45; cursor: default; }
+.boton.ancho { width: 100%; }
+.boton.callado {
+  background: transparent;
+  color: var(--tinta-suave);
+  border: 1px solid var(--borde);
+}
+.boton.callado:hover { color: var(--tinta); border-color: var(--borde-fuerte); }
+
+/* ------------------------------------------------------------------ avisos */
+.aviso {
+  border-radius: 18px;
+  padding: 16px 18px;
+  font-size: 16px;
+  border: 1px solid var(--borde);
+  background: var(--superficie-alta);
+  color: var(--tinta-suave);
+}
+.aviso.malo { border-color: var(--malo); color: var(--malo); }
+.aviso.bien { border-color: var(--bien); color: var(--bien); }
+
+.al-margen { color: var(--tinta-tenue); font-size: 14px; }
+
+/* ---------------------------------------------------------------- el QR */
+.qr-hoja { text-align: center; }
+.qr-marco {
+  display: inline-block;
+  background: #fff;             /* un QR se lee sobre blanco y punto */
+  padding: 14px;
+  border-radius: 20px;
+  line-height: 0;
+}
+.qr-marco canvas { width: min(320px, 70vw); height: auto; image-rendering: pixelated; }
+
+/* -------------------------------------------------- la barra de actualización */
+.version-nueva {
+  position: fixed;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font-weight: 600;
+  z-index: 100;
+}
+.version-nueva button {
+  margin-left: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 18px;
+  background: var(--sobre-acento);
+  color: var(--acento);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+[hidden] { display: none !important; }

@@ -27,11 +27,13 @@ aislado del de los demás.
 
 1. Crear el proyecto en la consola de Firebase.
 2. En Authentication, prender **Correo y contraseña** y también **Google**.
-3. Publicar las reglas de `firebase/firestore.rules` y los índices de `firebase/indexes.json`.
+3. Publicar las reglas de `firebase/firestore.rules` y los índices de `firebase/firestore.indexes.json`.
 4. Copiar `clientes/_modelo.js` como `clientes/<nombre-del-cliente>.js` y completar la
    configuración y los módulos que ese cliente compró.
-5. Subir `publico/` por FTP y, **en lugar de** `publico/js/firebase-config.js`, subir el archivo
-   del cliente con ese nombre.
+   En Authentication hay que prender además el **acceso anónimo**: es con lo que entra un Bro
+   por el QR, sin casilla de correo.
+5. Subir `publico/` por FTP y, **en lugar de** `publico/js/config.js`, subir el archivo del
+   cliente con ese nombre.
 6. Crear el usuario admin desde la consola y mandarle el **link de establecer contraseña** que
    Firebase ya trae. No se manda una contraseña por mail: el control no viene de saber la
    contraseña, viene de ser dueño del proyecto.

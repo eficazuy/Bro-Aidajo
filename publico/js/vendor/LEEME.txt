@@ -1,0 +1,16 @@
+VERSION 10.14.1
+
+Estos tres archivos son el SDK de Firebase, bajados de
+https://www.gstatic.com/firebasejs/10.14.1/ y guardados acá a propósito.
+
+Por qué no se piden a Google cada vez: así cada instalación de cliente es
+autónoma. Si mañana el firewall de un depósito bloquea ese dominio, o Google
+cambia la ruta, la plataforma sigue andando igual. Y el celular del Bro no
+depende de bajar 700 kB de otro servidor la primera vez que abre la app.
+
+Lo único que se les tocó: la URL absoluta con la que firebase-auth.js y
+firebase-firestore.js se traen a firebase-app.js, cambiada por './firebase-app.js'.
+Sin ese cambio el navegador los seguiría pidiendo a Google.
+
+Para actualizar la versión: bajar los tres de la ruta nueva, repetir ese
+reemplazo, y subir el número de VERSION en sw.js.

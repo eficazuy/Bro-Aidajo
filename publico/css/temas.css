@@ -1,0 +1,24 @@
+/* Las paletas. Ninguna otra hoja ni pantalla escribe un color a mano:
+   todo pide las variables de acá. Cambiar de ambiente cambia la plataforma
+   entera, no sólo una foto.
+
+   La estética definitiva se define al final, con todo funcionando. Esto es la
+   base sobria sobre la que después entran los ambientes. */
+
+:root,
+[data-tema='base'] {
+  --fondo: #14131a;
+  --superficie: #1d1c25;
+  --superficie-alta: #262531;
+  --borde: rgba(255, 240, 230, 0.10);
+  --borde-fuerte: rgba(255, 240, 230, 0.20);
+  --tinta: #f6f1ea;
+  --tinta-suave: #b4adbb;
+  --tinta-tenue: #7d7786;
+  --acento: #ff7a1a;
+  --sobre-acento: #1a1008;   /* casi negro sobre el acento: en el depósito se
+                                mira con sol de frente y el blanco se lava */
+  --bien: #52c98b;
+  --malo: #ff5c5c;
+  --sombra: 0 18px 50px rgba(0, 0, 0, 0.45);
+}

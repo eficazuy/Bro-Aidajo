@@ -1,0 +1,7 @@
+# Que los .js se sirvan como módulos y que el service worker no se cachee viejo.
+AddType application/javascript .js
+AddType application/manifest+json .webmanifest
+
+<FilesMatch "sw\.js$">
+  Header set Cache-Control "no-cache, no-store, must-revalidate"
+</FilesMatch>

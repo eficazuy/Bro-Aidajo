@@ -1,0 +1,12 @@
+{
+  "name": "Bro° Aidajo",
+  "short_name": "Bro°",
+  "description": "Gestión de depósito",
+  "start_url": "terminal.html",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14131a",
+  "theme_color": "#14131a",
+  "icons": []
+}

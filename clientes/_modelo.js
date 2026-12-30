@@ -1,6 +1,6 @@
 // Modelo de configuración de un cliente.
 // Se copia como clientes/<nombre-del-cliente>.js y se completa.
-// Al publicar, este archivo se sube como publico/js/firebase-config.js
+// Al publicar, este archivo se sube como publico/js/config.js
 // Es el ÚNICO archivo que cambia entre un cliente y otro.
 
 export const FIREBASE = {

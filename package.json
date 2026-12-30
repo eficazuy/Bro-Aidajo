@@ -1,0 +1,17 @@
+{
+  "name": "bro-aidajo",
+  "private": true,
+  "type": "module",
+  "description": "Herramientas de desarrollo. NADA de esto se sube por FTP: lo que se sube es publico/.",
+  "scripts": {
+    "emulador": "cd firebase && firebase emulators:start --project de-prueba --only firestore,auth",
+    "probar": "node pruebas/probar-qr.js && node pruebas/probar-paso-1.js",
+    "probar-qr": "node pruebas/probar-qr.js",
+    "probar-paso-1": "node pruebas/probar-paso-1.js"
+  },
+  "devDependencies": {
+    "firebase-tools": "13.35.1",
+    "jsqr": "^1.4.0",
+    "pngjs": "^7.0.0"
+  }
+}

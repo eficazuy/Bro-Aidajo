@@ -1,0 +1,238 @@
+// Banco de pruebas del paso 1, de punta a punta y contra el emulador.
+//
+// ENTRA POR LA MISMA PUERTA QUE EL USUARIO: no llama a las funciones por su
+// nombre ni arma los datos a mano. Abre las páginas de verdad en un navegador,
+// escribe en los campos, toca los botones y LEE EL QR DE LA PANTALLA con jsQR,
+// igual que la cámara de un celular. Una prueba que no entra por esa puerta se
+// da la razón a sí misma: ya pasó tres veces en el proyecto anterior.
+//
+// Necesita el emulador levantado:
+//   cd firebase && ../node_modules/.bin/firebase emulators:start --project de-prueba --only firestore,auth
+
+import jsQR from 'jsqr';
+import { spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { PNG } from 'pngjs';
+
+// Playwright viene con el entorno, no con el proyecto, así que se pide así.
+const { chromium } = createRequire(import.meta.url)('playwright');
+
+const PROYECTO = 'de-prueba';
+const FIRESTORE = `http://127.0.0.1:8080/v1/projects/${PROYECTO}/databases/(default)/documents`;
+const AUTH = `http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1`;
+const SITIO = 'http://127.0.0.1:8099';
+const DUENIO = { Authorization: 'Bearer owner', 'Content-Type': 'application/json' };
+
+let bien = 0, mal = 0;
+const fallas = [];
+const afirmar = (ok, que) => { if (ok) bien++; else { mal++; fallas.push(que); } };
+
+// --------------------------------------------------------- la base en blanco
+// Cada tanda vacía la base al empezar: si no, el orden en que se corren las
+// pruebas cambia el resultado, que es otra forma de darse la razón sola.
+async function vaciar() {
+  await fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROYECTO}/databases/(default)/documents`, { method: 'DELETE' });
+  await fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROYECTO}/accounts`, { method: 'DELETE' });
+}
+
+const valor = (v) => {
+  if (v === null) return { nullValue: null };
+  if (typeof v === 'boolean') return { booleanValue: v };
+  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
+  if (Array.isArray(v)) return { arrayValue: { values: v.map(valor) } };
+  if (typeof v === 'object') return { mapValue: { fields: Object.fromEntries(Object.entries(v).map(([k, x]) => [k, valor(x)])) } };
+  return { stringValue: String(v) };
+};
+
+async function sembrar(ruta, datos) {
+  const r = await fetch(`${FIRESTORE}/${ruta}?${new URLSearchParams()}`, {
+    method: 'PATCH',
+    headers: DUENIO,
+    body: JSON.stringify({ fields: Object.fromEntries(Object.entries(datos).map(([k, v]) => [k, valor(v)])) })
+  });
+  if (!r.ok) throw new Error(`no se pudo sembrar ${ruta}: ${r.status} ${await r.text()}`);
+}
+
+async function crearCuenta(correo, clave) {
+  const r = await fetch(`${AUTH}/accounts:signUp?key=de-prueba`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: correo, password: clave, returnSecureToken: true })
+  });
+  const d = await r.json();
+  if (!d.localId) throw new Error(`no se pudo crear la cuenta: ${JSON.stringify(d)}`);
+  return d.localId;
+}
+
+async function leerDoc(ruta) {
+  const r = await fetch(`${FIRESTORE}/${ruta}`, { headers: DUENIO });
+  return r.ok ? (await r.json()).fields : null;
+}
+
+// ------------------------------------------------------------- el servidorcito
+function servir() {
+  const p = spawn('python3', ['-m', 'http.server', '8099', '--bind', '127.0.0.1'], {
+    cwd: new URL('../publico/', import.meta.url).pathname,
+    stdio: 'ignore'
+  });
+  return p;
+}
+
+// ---------------------------------------------------- leer el QR de la pantalla
+async function leerElQRDeLaPantalla(pagina) {
+  const png = await pagina.locator('.qr-marco canvas').screenshot();
+  const img = PNG.sync.read(png);
+  const r = jsQR(new Uint8ClampedArray(img.data), img.width, img.height);
+  return r ? r.data : null;
+}
+
+// --------------------------------------------------------------------- la tanda
+const servidor = servir();
+await new Promise((r) => setTimeout(r, 900));
+const navegador = await chromium.launch();
+
+try {
+  await vaciar();
+
+  // La empresa y el admin los crea Sofisticado desde la consola, no la
+  // plataforma, así que acá se siembran igual que en la vida real.
+  const adminUid = await crearCuenta('jefe@acme.uy', 'una-clave-larga');
+  await sembrar('empresas/empresa', {
+    nombre: 'Acme', plan: 'vip', moneda: 'UYU',
+    config: { brosDanAltas: false, conteoCiego: 'opcional', fefo: 'sugerido', permiteStockNegativo: false }
+  });
+  await sembrar(`usuarios/${adminUid}`, {
+    empresaId: 'empresa', miembroId: 'admin-1', rol: 'admin',
+    numeroBro: null, nombre: 'Rodrigo', activo: true, codigo: null
+  });
+
+  // ------------------------------------------------- 1. el admin entra y suma un Bro
+  const pc = await navegador.newPage();
+  const errores = [];
+  pc.on('pageerror', (e) => errores.push(String(e)));
+  await pc.goto(`${SITIO}/index.html?emulador=1`);
+
+  await pc.waitForSelector('#entrar', { timeout: 15000 });
+  afirmar(!(await pc.locator('text=Crear cuenta').count()), 'la puerta del admin no puede ofrecer crear una cuenta');
+
+  // Primero, una contraseña equivocada: no puede decir si el correo existe.
+  await pc.fill('#correo', 'jefe@acme.uy');
+  await pc.fill('#clave', 'cualquier-cosa');
+  await pc.click('#entrar');
+  await pc.waitForSelector('#dicho:not([hidden])', { timeout: 15000 });
+  const dicho = await pc.textContent('#dicho');
+  afirmar(/no coinciden/i.test(dicho), `con la clave mal tendría que decir que no coinciden, y dijo: ${dicho}`);
+  afirmar(!/no existe|no está registrado/i.test(dicho), 'el mensaje de error no puede contar si el correo existe');
+
+  await pc.fill('#correo', 'jefe@acme.uy');
+  await pc.fill('#clave', 'una-clave-larga');
+  await pc.click('#entrar');
+  await pc.waitForSelector('text=El equipo', { timeout: 20000 });
+  afirmar(true, 'el admin entra');
+  // Se espera a que la lista termine de dibujarse: leerla apenas aparece el
+  // título la encuentra vacía por carrera, y eso es una falla de la prueba y no
+  // de la plataforma. Pasó una vez y dio una falla mentirosa.
+  await pc.waitForSelector('#gente .aviso, #gente .renglon', { timeout: 20000 });
+  afirmar(/Todavía no hay nadie/.test(await pc.textContent('#gente')), 'un equipo vacío tiene que decirlo, no mostrar una lista en blanco');
+
+  await pc.fill('#nombre', 'Marcelo');
+  await pc.click('#sumar');
+  await pc.waitForSelector('.qr-marco canvas', { timeout: 20000 });
+  afirmar(/es el Bro 1/.test(await pc.textContent('#dicho')), 'el primero que se suma tiene que ser el Bro 1');
+
+  // ------------------------------------------- 2. el QR de la pantalla se lee
+  const direccion = await leerElQRDeLaPantalla(pc);
+  afirmar(!!direccion, 'el QR de la pantalla del admin no se pudo leer');
+  afirmar(/\/terminal\.html\?q=[A-Z2-9]{24}$/.test(direccion || ''), `el QR tendría que llevar a terminal.html con un código: ${direccion}`);
+  afirmar((direccion || '').startsWith('http'), 'la dirección del QR tiene que ser absoluta: la cámara abre el navegador, no la plataforma');
+
+  await pc.click('#listo');
+
+  // ------------------------------------------- 3. el Bro entra escaneando ese QR
+  const celular = await navegador.newPage();
+  celular.on('pageerror', (e) => errores.push(String(e)));
+  await celular.goto(`${direccion}&emulador=1`);
+  await celular.waitForSelector('text=Hola, Marcelo', { timeout: 25000 });
+  afirmar(/Bro 1/.test(await celular.textContent('#pantalla')), 'el Bro tiene que ver su número');
+  afirmar(!celular.url().includes('q='), 'el código tiene que salir de la dirección, para que no quede en el historial ni se comparta sin querer');
+
+  // Vuelve a abrir sin el código: ya está enganchado en este celular.
+  await celular.goto(`${SITIO}/terminal.html?emulador=1`);
+  await celular.waitForSelector('text=Hola, Marcelo', { timeout: 25000 });
+  afirmar(true, 'el Bro vuelve a entrar sin escanear de nuevo');
+
+  // ------------------------------- 4. el segundo Bro es el 2, y el tercero el 3
+  await pc.fill('#nombre', 'Diego');
+  await pc.click('#sumar');
+  await pc.waitForSelector('.qr-marco canvas', { timeout: 20000 });
+  afirmar(/es el Bro 2/.test(await pc.textContent('#dicho')), 'el segundo tiene que ser el Bro 2');
+  const direccion2 = await leerElQRDeLaPantalla(pc);
+  const codigoDelBro2 = new URL(direccion2).searchParams.get('q');
+  afirmar(!!codigoDelBro2 && codigoDelBro2 !== new URL(direccion).searchParams.get('q'), 'cada Bro tiene que tener su propio QR, no uno compartido');
+  await pc.click('#listo');
+
+  // Se da de baja al Bro 1 y se suma otro: tiene que ser el 3, no el 1.
+  // Reusar el número haría que lo que hizo Marcelo aparezca firmado por el nuevo.
+  await pc.click('[data-baja="bro-1"]');
+  await pc.waitForSelector('text=Lo que hizo queda', { timeout: 15000 });
+  await pc.fill('#nombre', 'Fabián');
+  await pc.click('#sumar');
+  await pc.waitForSelector('.qr-marco canvas', { timeout: 20000 });
+  afirmar(/es el Bro 3/.test(await pc.textContent('#dicho')), 'después de una baja, el número NO se reusa: el que entra tiene que ser el Bro 3');
+  await pc.click('#listo');
+
+  // ------------------------------------------- 5. lo que no tiene que pasar
+  const colado = await navegador.newPage();
+  await colado.goto(`${SITIO}/terminal.html?q=INVENTADOINVENTADOINVENTA&emulador=1`);
+  await colado.waitForSelector('text=Pedile tu QR', { timeout: 25000 });
+  afirmar(/no corresponde a ningún alta/.test(await colado.textContent('#pantalla')), 'un código inventado tiene que rebotar y explicar qué hacer');
+
+  // Un Bro que abre el tablero del admin. Primero se engancha en este navegador
+  // con el QR del Bro 2, y después prueba de entrar a la PC.
+  const broEnLaPC = await navegador.newPage();
+  await broEnLaPC.goto(`${SITIO}/terminal.html?q=${codigoDelBro2}&emulador=1`);
+  await broEnLaPC.waitForSelector('text=Hola, Diego', { timeout: 25000 });
+  await broEnLaPC.goto(`${SITIO}/index.html?emulador=1`);
+  await broEnLaPC.waitForSelector('text=la del encargado', { timeout: 25000 });
+  afirmar(true, 'un Bro no puede ver el tablero del admin');
+
+  // Y lo que de verdad lo frena, que son las reglas y no la pantalla:
+  // un Bro no puede dar de alta un producto con el interruptor apagado.
+  const prohibido = await broEnLaPC.evaluate(async () => {
+    const { db } = await import('./js/nube.js');
+    const { doc, setDoc } = await import('./js/vendor/firebase-firestore.js');
+    try {
+      await setDoc(doc(db, 'empresas', 'empresa', 'productos', 'COLADO-1'), { descripcion: 'colado' });
+      return 'lo dejó';
+    } catch (e) {
+      return e.code || String(e);
+    }
+  });
+  afirmar(prohibido !== 'lo dejó', 'un Bro pudo dar de alta un producto con el interruptor apagado: las reglas no están frenando nada');
+
+  const ascenso = await broEnLaPC.evaluate(async () => {
+    const { db, auth } = await import('./js/nube.js');
+    const { doc, updateDoc } = await import('./js/vendor/firebase-firestore.js');
+    try {
+      await updateDoc(doc(db, 'usuarios', auth.currentUser.uid), { rol: 'admin' });
+      return 'se ascendió solo';
+    } catch (e) {
+      return e.code || String(e);
+    }
+  });
+  afirmar(ascenso !== 'se ascendió solo', 'un Bro se pudo poner admin solo: eso es exactamente lo que las reglas tienen que impedir');
+
+  // ------------------------------------------------- 6. quedó bien en la base
+  const bro1 = await leerDoc('empresas/empresa/miembros/bro-1');
+  afirmar(bro1 && bro1.activo?.booleanValue === false, 'dar de baja tiene que dejar el registro, no borrarlo');
+  afirmar(bro1 && (bro1.uids?.arrayValue?.values || []).length === 1, 'el uid del celular tiene que haber quedado anotado en la persona');
+
+  afirmar(errores.length === 0, `la consola del navegador tiró errores: ${errores.slice(0, 2).join(' | ')}`);
+} finally {
+  await navegador.close();
+  servidor.kill();
+}
+
+console.log(`\n${bien} bien, ${mal} mal`);
+for (const f of fallas) console.log(`  ✗ ${f}`);
+process.exit(mal ? 1 : 0);

@@ -101,8 +101,12 @@ service cloud.firestore {
       // La lee el Bro que la está escaneando, que ya entró como anónimo.
       // Adentro sólo hay el nombre, el número y a qué empresa entra.
       allow read: if request.auth != null;
-      allow create, update, delete: if soyAdmin(request.resource.data.empresaId)
+      allow create, delete: if soyAdmin(request.resource.data.empresaId)
         || (resource != null && soyAdmin(resource.data.empresaId));
+      // El Bro que la usa deja constancia de que la usó, y nada más que eso.
+      allow update: if soyAdmin(resource.data.empresaId)
+        || (request.auth != null
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usos', 'ultimoUso']));
     }
 
     // ------------------------------------------------------------- la empresa
@@ -118,7 +122,14 @@ service cloud.firestore {
       // La persona. El id es estable (bro-2) y no cambia aunque cambie el uid.
       match /miembros/{miembroId} {
         allow read: if soyDe(empresa);
-        allow create, update, delete: if soyAdmin(empresa);
+        allow create, delete: if soyAdmin(empresa);
+        // El admin edita la persona. La propia persona sólo puede sumar el uid
+        // del celular nuevo a su lista: es lo que hace que cambiar de teléfono
+        // no invente un empleado. No puede tocar su rol ni su número.
+        allow update: if soyAdmin(empresa)
+          || (soyDe(empresa)
+              && yo().miembroId == miembroId
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'ultimoAcceso']));
       }
 
       match /depositos/{deposito} {

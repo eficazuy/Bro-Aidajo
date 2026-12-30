@@ -19,6 +19,8 @@ Reusa la Firebase del proyecto Bro°. La versión anterior queda discontinuada.
 |---|---|
 | `publico/` | **lo único que se sube por FTP.** Es la raíz del sitio |
 | `docs/` | el modelo de datos y las reglas de trabajo. No se sube |
+| `firebase/` | las reglas y los índices de Firestore. No se sube por FTP: se publican en la consola de Firebase |
+| `pruebas/` | el banco de pruebas. No se sube |
 | `clientes/` | la configuración de cada cliente vendido: un archivo por cliente. No se sube entera, se sube sólo el del cliente que corresponda |
 
 ## Cómo se publica
@@ -32,8 +34,26 @@ Los pasos completos, y cómo se arma un cliente nuevo, están en
 
 ## Estado
 
-**Nada construido todavía.** El modelo de datos está cerrado y revisado; el orden de
-construcción está en la sección 8 de [`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md).
+**Paso 1 hecho:** empresa, miembros, login del admin, alta de un Bro por QR y el aviso de versión
+nueva. El orden de los pasos que siguen está en la sección 8 de
+[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene es el de los maestros.
+
+## Las pruebas
+
+```
+npm install
+npm run emulador      # en una terminal, y se deja corriendo
+npm run probar        # en otra
+```
+
+`probar-qr.js` le hace leer los códigos a jsQR, que es de otra gente, y los lee tapados.
+`probar-paso-1.js` abre las páginas de verdad en un navegador, escribe en los campos, toca los
+botones y **lee el QR de la pantalla como lo leería la cámara de un celular**. Las dos entran por
+la misma puerta que el usuario: una prueba que arma los datos por su cuenta se da la razón a sí
+misma.
+
+El emulador necesita Java. Con Java 21 hay que quedarse en `firebase-tools` 13, que es la versión
+que fija `package.json`: de la 14 en adelante piden Java 25.
 
 ## Antes de tocar una línea
 
