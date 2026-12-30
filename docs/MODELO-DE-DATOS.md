@@ -33,16 +33,28 @@ más abajo está acá explicada.
 
 ## 1. Identidades y acceso
 
-### `usuarios/{uid}`
-El índice que el login lee primero: dado un usuario de Firebase, a qué empresa pertenece.
-Sin esto, cada arranque de la app tendría que recorrer empresas buscándose.
+### `usuarios/{uid}` — **el documento de autorización**
+Dado un usuario de Firebase, quién es y qué puede hacer. **Las reglas de Firestore leen de acá
+y no del documento del miembro**, y eso no es un detalle: un Bro entra con sesión anónima y
+cambia de uid cada vez que cambia de celular o borra el navegador, pero sigue siendo la misma
+persona y el mismo número de Bro. Así que la persona vive en `miembros` y cada uid suyo apunta
+ahí desde este documento. Es un solo `get()` y no hace falta ninguna consulta.
 
 | campo | tipo | para qué |
 |---|---|---|
 | `empresaId` | string | a qué empresa entra |
-| `rol` | `admin` \| `bro` \| `vendedor` | se repite acá sólo para que la app pinte la pantalla correcta antes de leer nada más |
+| `miembroId` | string | a qué persona corresponde este uid, p. ej. `bro-2` |
+| `rol` | `admin` \| `bro` \| `vendedor` | **la fuente de verdad del permiso** |
+| `numeroBro` | number \| null | para firmar sin tener que leer el miembro |
 | `nombre` | string | con el que firma los movimientos |
+| `activo` | bool | dar de baja corta el acceso de todos sus uid |
+| `codigo` | string \| null | la invitación por la que entró, que es lo que las reglas verifican |
 | `creado` | timestamp | |
+
+**Nadie se cambia a sí mismo el rol ni la empresa.** Al entrar por el QR, el Bro crea este
+documento él mismo, pero las reglas exigen que el rol, la empresa, el miembro y el número
+coincidan con los de la invitación, y la invitación sólo la crea un admin. Modificarlo después
+es cosa del admin.
 
 ### `empresas/{empresaId}`
 Una instalación = una empresa. Como la app se clona con otra Firebase por cliente vendido,
@@ -83,11 +95,13 @@ modulos: {
 no se le muestra al cliente el hueco de una función que no compró. Es la palanca con la que se
 arma cada clon y, el día que haya planes, la palanca con la que se arman los planes.
 
-### `empresas/{e}/miembros/{uid}`
-Quién trabaja acá y qué puede hacer.
+### `empresas/{e}/miembros/{miembroId}` — **la persona**
+El id es estable y legible: `bro-2`, `admin-1`, `vend-3`. **No es el uid**, justamente para que
+cambiar de celular no invente un empleado.
 
 | campo | tipo | para qué |
 |---|---|---|
+| `uids` | array de string | todos los usuarios de Firebase de esta persona. Al volver a entrar por el mismo QR, el uid nuevo se suma acá |
 | `rol` | `admin` \| `bro` \| `vendedor` | **tres oficios distintos, no tres rangos.** El admin manda, el Bro hace, el vendedor vende. Ver el módulo de pedidos |
 | `numeroBro` | number \| null | Bro 1, Bro 2, Bro 3. **Nunca se reusa**: si el Bro 2 se va, el que entra es el Bro 4, porque reusar el número haría que los movimientos viejos aparezcan firmados por quien llegó después |
 | `nombre` | string | con el que se firma |
@@ -103,7 +117,8 @@ y por lo tanto no es miembro de ninguna empresa.
 |---|---|---|
 | `empresaId`, `depositoId` | string | a dónde entra |
 | `rol` | `bro` | |
-| `nombre` | string | el admin ya lo dio de alta por nombre; el QR sólo lo conecta |
+| `miembroId`, `numeroBro` | string / number | **a qué persona corresponde.** El admin ya asignó el número al dar el alta; el QR sólo lo conecta |
+| `nombre` | string | el nombre con el que el admin lo dio de alta |
 | `miembroUid` | string \| null | se completa con el uid que entró por este QR |
 | `reutilizable` | bool | **true.** Ver abajo |
 | `revocada` | bool | el admin lo corta cuando quiere |
@@ -653,7 +668,8 @@ Sin estos, las consultas de la operativa diaria fallan en producción aunque and
 
 ## 7. Reglas de seguridad, en una frase cada una
 
-- **Leer** cualquier cosa de `empresas/{e}`: sólo si existe `empresas/{e}/miembros/{uid}` y está activo.
+- **Leer** cualquier cosa de `empresas/{e}`: sólo si existe `usuarios/{uid}`, apunta a esa empresa
+  y está activo.
 - **Escribir maestros** (productos, ubicaciones, lotes): sólo `admin`, salvo que `config.brosDanAltas`
   esté prendido.
 - **Crear movimientos**: cualquier miembro activo. **Modificar o borrar un movimiento: nadie, nunca.**

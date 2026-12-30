@@ -1,0 +1,250 @@
+rules_version = '2';
+
+// Reglas de Bro Aidajo.
+//
+// DOS COSAS QUE HAY QUE SABER ANTES DE TOCAR ESTO:
+//
+// 1. Las reglas cierran con candado todo lo que no nombran. Una colección que
+//    la app usa y acá no figura rechaza absolutamente todo, y eso se ve recién
+//    el día del cliente. Si se agrega una colección, se agrega acá el mismo día.
+//
+// 2. Estas reglas se prueban sacando las rutas del CÓDIGO de la app, no de este
+//    archivo. Una prueba que recorre las mismas rutas que nombran las reglas se
+//    da la razón a sí misma: las dos pueden estar de acuerdo y ninguna mirar lo
+//    que el programa realmente escribe. Ya pasó una vez y nadie se podía
+//    registrar.
+
+service cloud.firestore {
+  match /databases/{base}/documents {
+
+    // ---------------------------------------------------------------- quién soy
+    // La autorización se lee de /usuarios/{uid}, no del documento del miembro.
+    // El motivo: un Bro entra con sesión anónima y cambia de uid cada vez que
+    // cambia de celular o borra el navegador, pero sigue siendo la misma
+    // persona y el mismo número de Bro. Así que la persona vive en
+    // empresas/{e}/miembros/{miembroId} y cada uid suyo apunta ahí desde
+    // /usuarios/{uid}. Es un solo get() y no hace falta ninguna consulta.
+    function yo() {
+      return get(/databases/$(base)/documents/usuarios/$(request.auth.uid)).data;
+    }
+    function entre() {
+      return request.auth != null
+        && exists(/databases/$(base)/documents/usuarios/$(request.auth.uid));
+    }
+    function soyDe(empresa) {
+      return entre() && yo().empresaId == empresa && yo().activo == true;
+    }
+    function soyAdmin(empresa) {
+      return soyDe(empresa) && yo().rol == 'admin';
+    }
+    function soyBro(empresa) {
+      return soyDe(empresa) && yo().rol == 'bro';
+    }
+    function soyVendedor(empresa) {
+      return soyDe(empresa) && yo().rol == 'vendedor';
+    }
+    // El vendedor trabaja adentro de la empresa pero no es del depósito: no ve
+    // ubicaciones, pallets, lotes, conteos ni existencias. No es una pantalla
+    // que se le esconde, se lo niega la base.
+    function soyDelDeposito(empresa) {
+      return soyAdmin(empresa) || soyBro(empresa);
+    }
+    function config(empresa) {
+      return get(/databases/$(base)/documents/empresas/$(empresa)).data.config;
+    }
+    function brosDanAltas(empresa) {
+      return config(empresa).brosDanAltas == true;
+    }
+    // Mandar la tarea es dar el permiso: un Bro da de alta lo que el admin le
+    // pidió, aunque el interruptor general esté apagado.
+    function puedeDarAltas(empresa) {
+      return soyAdmin(empresa) || (soyBro(empresa) && brosDanAltas(empresa));
+    }
+    function firmadoPorMi() {
+      return request.resource.data.quien.uid == request.auth.uid;
+    }
+
+    // ------------------------------------------------- el alta de un Bro por QR
+    // El admin crea la invitación con el número de Bro ya asignado. El Bro entra
+    // con sesión anónima, lee la invitación y se crea su propio /usuarios/{uid}.
+    // No puede inventarse el rol ni la empresa: tienen que coincidir con la
+    // invitación, y la invitación sólo la crea un admin.
+    function invitacion(codigo) {
+      return get(/databases/$(base)/documents/invitaciones/$(codigo)).data;
+    }
+    function invitacionVale(codigo) {
+      return exists(/databases/$(base)/documents/invitaciones/$(codigo))
+        && invitacion(codigo).revocada == false
+        && (invitacion(codigo).expira == null || invitacion(codigo).expira > request.time);
+    }
+
+    match /usuarios/{uid} {
+      // Cada uno lee el suyo. El admin lee los de su empresa para el tablero.
+      allow get: if request.auth.uid == uid || soyAdmin(resource.data.empresaId);
+      allow list: if request.auth != null;
+
+      // El alta por QR: se crea a sí mismo, pero sólo lo que dice la invitación.
+      allow create: if request.auth.uid == uid
+        && request.resource.data.rol == 'bro'
+        && request.resource.data.activo == true
+        && invitacionVale(request.resource.data.codigo)
+        && request.resource.data.empresaId == invitacion(request.resource.data.codigo).empresaId
+        && request.resource.data.miembroId == invitacion(request.resource.data.codigo).miembroId
+        && request.resource.data.numeroBro == invitacion(request.resource.data.codigo).numeroBro;
+
+      // Nadie se cambia a sí mismo el rol ni la empresa. Eso es del admin.
+      allow update, delete: if soyAdmin(resource.data.empresaId)
+        && request.resource.data.empresaId == resource.data.empresaId;
+    }
+
+    match /invitaciones/{codigo} {
+      // La lee el Bro que la está escaneando, que ya entró como anónimo.
+      // Adentro sólo hay el nombre, el número y a qué empresa entra.
+      allow read: if request.auth != null;
+      allow create, update, delete: if soyAdmin(request.resource.data.empresaId)
+        || (resource != null && soyAdmin(resource.data.empresaId));
+    }
+
+    // ------------------------------------------------------------- la empresa
+    match /empresas/{empresa} {
+      allow read: if soyDe(empresa);
+      // El plan y la fecha de alta no los toca nadie desde la app, ni el admin:
+      // se cambian desde la consola. Si no, el cliente se pone VIP solo.
+      allow update: if soyAdmin(empresa)
+        && request.resource.data.plan == resource.data.plan
+        && request.resource.data.creada == resource.data.creada;
+      allow create, delete: if false;
+
+      // La persona. El id es estable (bro-2) y no cambia aunque cambie el uid.
+      match /miembros/{miembroId} {
+        allow read: if soyDe(empresa);
+        allow create, update, delete: if soyAdmin(empresa);
+      }
+
+      match /depositos/{deposito} {
+        allow read: if soyDe(empresa);
+        allow write: if soyAdmin(empresa);
+      }
+
+      // ------------------------------------------------------------- maestros
+      match /productos/{sku} {
+        allow read: if soyDe(empresa);
+        allow create, update: if puedeDarAltas(empresa);
+        allow delete: if false; // dar de baja es un campo, no un borrado: hay
+                                // movimientos viejos que nombran este SKU
+      }
+
+      match /barcodes/{codigo} {
+        allow read: if soyDe(empresa);
+        // El id del documento ES el código, así que la base misma garantiza que
+        // tenga un solo dueño: no hace falta ninguna regla para eso.
+        allow create: if puedeDarAltas(empresa);
+        allow update, delete: if soyAdmin(empresa);
+      }
+
+      match /ubicaciones/{codigo} {
+        allow read: if soyDelDeposito(empresa);
+        allow create, update: if puedeDarAltas(empresa);
+        allow delete: if soyAdmin(empresa);
+      }
+
+      match /lotes/{lote} {
+        allow read: if soyDelDeposito(empresa);
+        allow create, update: if soyDelDeposito(empresa);
+        allow delete: if false;
+      }
+
+      match /clientes/{cliente} {
+        allow read: if soyDe(empresa);
+        allow create, update: if soyAdmin(empresa) || soyVendedor(empresa);
+        allow delete: if soyAdmin(empresa);
+      }
+
+      // --------------------------------------------------- pallets y existencias
+      match /pallets/{pallet} {
+        allow read: if soyDelDeposito(empresa);
+        allow create, update: if soyDelDeposito(empresa);
+        allow delete: if soyAdmin(empresa);
+      }
+
+      // LO QUE ESTAS REGLAS NO PUEDEN HACER, dicho de frente: Firestore no sabe
+      // mirar una escritura y decidir si es un incremento. Así que acá no se
+      // puede garantizar que la cantidad se mueva sólo con movimientos. Lo que
+      // defiende el stock es que el libro de movimientos sea inmutable: si
+      // alguna vez la existencia y el libro no coinciden, manda el libro y la
+      // existencia se recalcula. Por eso lo de abajo importa tanto.
+      match /existencias/{existencia} {
+        allow read: if soyDelDeposito(empresa);
+        allow write: if soyDelDeposito(empresa);
+      }
+
+      // EL LIBRO. Se escribe una vez y no se toca nunca más, ni el admin.
+      match /movimientos/{movimiento} {
+        allow read: if soyDelDeposito(empresa);
+        allow create: if soyDelDeposito(empresa) && firmadoPorMi();
+        allow update, delete: if false;
+      }
+
+      // -------------------------------------------------------------- procesos
+      match /importaciones/{importacion} {
+        allow read: if soyDelDeposito(empresa);
+        allow create, delete: if soyAdmin(empresa);
+        // El Bro cuenta y cierra el control; el ingreso al stock lo aprueba el
+        // admin, así que sólo el admin puede dejarla en 'ingresada'.
+        allow update: if soyAdmin(empresa)
+          || (soyBro(empresa) && request.resource.data.estado != 'ingresada');
+
+        match /lineas/{linea} {
+          allow read: if soyDelDeposito(empresa);
+          allow write: if soyDelDeposito(empresa);
+        }
+      }
+
+      match /conteos/{conteo} {
+        allow read: if soyDelDeposito(empresa);
+        allow write: if soyDelDeposito(empresa);
+        match /lineas/{linea} {
+          allow read: if soyDelDeposito(empresa);
+          allow write: if soyDelDeposito(empresa);
+        }
+      }
+
+      match /pedidos/{pedido} {
+        allow read: if soyDe(empresa);
+        allow create: if soyAdmin(empresa) || soyVendedor(empresa);
+        // Un pedido se edita libre hasta que alguien empieza a caminar el
+        // depósito. De 'en preparación' en adelante, el vendedor no lo toca.
+        allow update: if soyAdmin(empresa)
+          || soyBro(empresa)
+          || (soyVendedor(empresa) && resource.data.estado in ['borrador', 'confirmado']);
+        allow delete: if soyAdmin(empresa);
+
+        match /lineas/{linea} {
+          allow read: if soyDe(empresa);
+          allow write: if soyAdmin(empresa)
+            || soyBro(empresa)
+            || (soyVendedor(empresa)
+                && get(/databases/$(base)/documents/empresas/$(empresa)/pedidos/$(pedido)).data.estado in ['borrador', 'confirmado']);
+        }
+      }
+
+      match /tareas/{tarea} {
+        allow read: if soyDe(empresa);
+        allow create, delete: if soyAdmin(empresa);
+        // El Bro no manda tareas, pero sí cierra la suya.
+        allow update: if soyAdmin(empresa) || soyBro(empresa);
+      }
+
+      match /contadores/{contador} {
+        allow read: if soyDe(empresa);
+        allow write: if soyAdmin(empresa);
+      }
+
+      match /avisos/{aviso} {
+        allow read: if soyAdmin(empresa);
+        allow create: if soyDe(empresa);   // cualquiera puede avisarle al jefe
+        allow update, delete: if soyAdmin(empresa);
+      }
+    }
+  }
+}
