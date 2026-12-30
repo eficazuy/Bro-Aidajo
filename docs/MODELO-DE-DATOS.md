@@ -103,13 +103,40 @@ y por lo tanto no es miembro de ninguna empresa.
 | `empresaId`, `depositoId` | string | a dónde entra |
 | `rol` | `bro` | |
 | `nombre` | string | el admin ya lo dio de alta por nombre; el QR sólo lo conecta |
-| `usos`, `maxUsos` | number | de un solo uso por defecto |
-| `expira` | timestamp | |
+| `miembroUid` | string \| null | se completa con el uid que entró por este QR |
+| `reutilizable` | bool | **true.** Ver abajo |
+| `revocada` | bool | el admin lo corta cuando quiere |
+| `usos`, `ultimoUso` | number / timestamp | para que el admin vea si se usó y cuándo |
+| `expira` | timestamp \| null | |
 | `creadaPor` | uid | |
 
 El QR lleva una dirección web, no un código para tipear: el Bro apunta con **la cámara del
 celular**, el navegador abre la app ya dado de alta y no instala ni escribe nada antes.
 Es lo que importa cuando eso pasa parado en un pasillo.
+
+#### Con qué identidad entra un Bro — decisión de Martín del 2026-12-30
+
+**Sin mail.** El QR abre una **sesión anónima de Firebase** y ese uid queda atado al miembro,
+o sea a su número de Bro. El operario no necesita casilla —la mayoría no tiene mail de la
+empresa—, no hay contraseña que olvidar, y el alta se hace de parado en el pasillo.
+
+Tres consecuencias que el modelo tiene que sostener:
+
+1. **El QR es por persona y reutilizable, no de un solo uso.** Si el Bro borra los datos del
+   navegador o cambia de celular, pierde la sesión; tiene que poder volver a entrar sin que el
+   jefe le arme un alta nueva. Por eso `reutilizable` y por eso `revocada`, que es la forma de
+   cortarlo el día que esa persona se va.
+2. **Una sesión anónima nueva es una persona nueva para Firebase, pero no para la plataforma.**
+   Al volver a entrar por el mismo QR, el uid nuevo se agrega al miembro que ya existe. El
+   número de Bro no cambia, y los movimientos viejos siguen firmados por el mismo número.
+   Si no fuera así, cada cambio de celular inventaría un empleado.
+3. **La firma de un movimiento guarda el número de Bro y el nombre, no sólo el uid.** El uid
+   puede ser nuevo; la persona es la misma.
+
+La contracara, dicha de frente: quien tenga ese QR entra como ese Bro. Es el mismo nivel de
+control que una tarjeta de fichaje, y para repartir trabajo en un depósito alcanza. Lo que
+protege de verdad es que un Bro **no puede mandar tareas, ni cambiar el plan, ni tocar los
+maestros si el interruptor está apagado**, y eso lo niegan las reglas, no la pantalla.
 
 ### `empresas/{e}/depositos/{depositoId}`
 Una empresa puede tener más de un depósito, y la mercadería no se mezcla entre ellos.
@@ -656,8 +683,8 @@ Se repasa de a un bloque, cerrando uno antes de pasar al siguiente.
 |---|---|
 | 1 · Motor de stock: existencias e incrementos, libro de movimientos append-only | **cerrado** |
 | 2 · Maestros: producto, ubicación, lote | **cerrado.** Confirmó que **el SKU no se cambia nunca**: uno mal cargado se da de baja y se crea de nuevo, porque cambiarlo rompería la trazabilidad hacia atrás sin que nadie se entere |
-| 3 · Perfiles y accesos | en curso |
-| 4 · Procesos: importación, conteo, tareas, pedidos | pendiente |
+| 3 · Perfiles y accesos | **cerrado.** El Bro entra **sin mail**, con sesión anónima atada a su número, por un QR por persona, reutilizable y revocable. El admin lo da Sofisticado y recibe el link de establecer contraseña de Firebase, no una clave por mail |
+| 4 · Procesos: importación, conteo, tareas, pedidos | en curso |
 
 ---
 
