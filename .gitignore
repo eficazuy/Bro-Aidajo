@@ -12,3 +12,7 @@ node_modules/
 
 # Herramientas, no producto
 node_modules/
+
+# El emulador deja estos
+firebase/*-debug.log
+firebase/*.log
