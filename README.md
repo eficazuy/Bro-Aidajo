@@ -34,9 +34,29 @@ Los pasos completos, y cómo se arma un cliente nuevo, están en
 
 ## Estado
 
-**Paso 1 hecho:** empresa, miembros, login del admin, alta de un Bro por QR y el aviso de versión
-nueva. El orden de los pasos que siguen está en la sección 8 de
-[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene es el de los maestros.
+**Pasos 1 y 2 hechos:** empresa, miembros, login del admin, alta de un Bro por QR, el aviso de
+versión nueva, y los maestros de productos y posiciones con carga masiva por planilla. El orden
+de los pasos que siguen está en la sección 8 de
+[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene es el motor de stock.
+
+## Verlo en tu computadora
+
+El navegador no deja abrir estos archivos con doble clic, porque la plataforma está hecha de
+módulos y los bloquea cuando vienen de un `file://`. Hace falta un servidor, y alcanza con uno
+de una línea. Parado en la carpeta del proyecto:
+
+```
+python3 -m http.server 8080 --directory publico
+```
+
+y después abrís <http://localhost:8080>. Si no tenés Python, con Node sirve `npx serve publico`.
+
+Para que haga algo de verdad necesita una Firebase: completás `publico/js/config.js` con los
+datos del proyecto y prendés el acceso anónimo en Authentication. `localhost` ya viene
+autorizado en Firebase, así que no hay que tocar nada más.
+
+Dos cosas no andan en `localhost` y sólo se ven con el sitio arriba por HTTPS: instalar la PWA
+en el celular y la cámara del Bro. Para probar eso, subilo al FTP.
 
 ## Las pruebas
 

@@ -1,7 +1,7 @@
 // El arranque de Firebase. El SDK está acá al lado, en vendor/, así que la
 // plataforma no le pide nada a ningún otro servidor para funcionar.
 
-import { FIREBASE, EMPRESA } from './config.js';
+import { FIREBASE, EMPRESA, MODULOS } from './config.js';
 import { initializeApp } from './vendor/firebase-app.js';
 import {
   getAuth,
@@ -27,7 +27,10 @@ import {
   runTransaction,
   serverTimestamp,
   arrayUnion,
-  increment
+  increment,
+  deleteDoc,
+  writeBatch,
+  limit
 } from './vendor/firebase-firestore.js';
 
 /** Si todavía dice PONER, no se inicializa nada y la pantalla lo explica. */
@@ -56,7 +59,7 @@ if (configurada || bancoDePrueba) {
   }
 }
 
-export { app, auth, db, EMPRESA };
+export { app, auth, db, EMPRESA, MODULOS };
 export {
   signInWithEmailAndPassword,
   signInAnonymously,
@@ -75,8 +78,13 @@ export {
   runTransaction,
   serverTimestamp,
   arrayUnion,
-  increment
+  increment,
+  deleteDoc,
+  limit
 };
+
+/** Varias escrituras que entran o no entran juntas. Se llama lote para no mezclarlo con el lote de mercadería. */
+export const writeLote = (base) => writeBatch(base);
 
 /** Atajos a los caminos, para no escribirlos a mano en cada pantalla. */
 export const camino = {

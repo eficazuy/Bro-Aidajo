@@ -697,8 +697,8 @@ ninguno obliga a volver sobre el anterior.
 
 | # | Qué | Por qué va acá |
 |---|---|---|
-| 1 | Empresa, miembros, login del admin, alta de Bro por QR | Sin saber quién sos, nada más tiene sentido |
-| 2 | Maestros: productos, ubicaciones, lotes, barcodes, con carga masiva y archivo modelo | Es el dato que todo lo demás nombra |
+| 1 ✅ | Empresa, miembros, login del admin, alta de Bro por QR | Sin saber quién sos, nada más tiene sentido |
+| 2 ✅ | Maestros: productos, ubicaciones, barcodes, con carga masiva y archivo modelo | Es el dato que todo lo demás nombra |
 | 3 | Existencias y movimientos, con el libro y los incrementos | El motor. Acá se prueba offline y dos Bros a la vez |
 | 4 | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
 | 5 | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
@@ -706,6 +706,20 @@ ninguno obliga a volver sobre el anterior.
 | 7 | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
 | 8 | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
 | 9 | Estética por temas | Lo último, con todo funcionando |
+
+Los lotes salieron del paso 2 porque son un módulo apagado de fábrica: entran con el paso 3,
+donde la existencia los necesita, y sólo si el cliente los prendió.
+
+### Lo que quedó andando del paso 2
+
+Productos con SKU que no se cambia, presentaciones con su propio código de barras, baja lógica
+y buscador; posiciones con el formato que ponga el cliente, capacidad en pallets, orden de
+recorrido y el contador de las que tienen lugar; carga masiva de las dos cosas con archivo
+modelo para bajar, lectura previa que dice qué columna entendió antes de tocar la base, y
+exportación que vuelve a entrar sin tocarla.
+
+Falta leer un `.xlsx` directo: hoy se pide el CSV que exporta Excel, que es un clic. Entra
+cuando aparezca el primer cliente que mande un Excel y no quiera guardarlo como CSV.
 
 ---
 

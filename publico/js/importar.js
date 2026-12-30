@@ -1,0 +1,232 @@
+// Carga masiva de los maestros, y el archivo modelo que se baja de la pantalla.
+//
+// El archivo modelo existe para no tener cuarenta consultas el primer día de un
+// cliente: se lo baja, lo llena con sus datos y lo sube. Y las columnas se
+// adivinan igual, porque la planilla que manda un cliente nunca viene con
+// nuestros encabezados.
+//
+// UNA ACLARACIÓN QUE IMPORTA: esta importación SÍ crea posiciones, porque es el
+// maestro de ubicaciones y para eso está. Lo que no va a crear posiciones nunca
+// es la importación de stock o de pallets: ahí, una celda que diga cualquier
+// cosa se volvería una posición del depósito y en cuatrocientas filas nadie
+// mira fila por fila.
+
+import { MODULOS } from './nube.js';
+import { armarCSV, leerCSV, adivinarColumnas, enFilas, numeroDe } from './planilla.js';
+import { guardarProducto, guardarUbicacion, listarProductos, listarUbicaciones, UNIDADES_BASE } from './maestros.js';
+
+// ------------------------------------------------------------- qué columnas
+// EL ORDEN IMPORTA: los campos más específicos van primero, así
+// "unidades_por_presentacion" se queda con su columna antes de que "unidad" se
+// la lleve por parecido.
+const COLUMNAS_PRODUCTO = [
+  { campo: 'unidadesPorPresentacion', rotulo: 'Unidades que trae el bulto', palabras: ['unidades_por_presentacion', 'unidadesporpresentacion', 'unidades por bulto', 'unidades', 'contenido'] },
+  { campo: 'barcodePresentacion', rotulo: 'Código de barras del bulto', palabras: ['codigo_barras_presentacion', 'codigo de barras caja', 'barcode caja', 'ean caja', 'dun'] },
+  { campo: 'presentacion', rotulo: 'Cómo viene embalado', palabras: ['presentacion', 'bulto', 'embalaje'] },
+  { campo: 'barcode', rotulo: 'Código de barras de la unidad', palabras: ['codigo_barras', 'codigo de barras', 'barcode', 'ean', 'codigo'] },
+  { campo: 'unidadBase', rotulo: 'Unidad', palabras: ['unidad_base', 'unidad base', 'unidad', 'um'] },
+  { campo: 'descripcion', rotulo: 'Descripción', palabras: ['descripcion', 'detalle', 'nombre', 'articulo', 'producto'] },
+  { campo: 'sku', rotulo: 'SKU', palabras: ['sku', 'codigo_articulo', 'cod articulo', 'codart', 'articulo', 'item', 'referencia'] },
+  { campo: 'controlaLote', rotulo: 'Lleva lote', palabras: ['controla_lote', 'lleva lote', 'lote'] },
+  { campo: 'controlaVencimiento', rotulo: 'Lleva vencimiento', palabras: ['controla_vencimiento', 'vencimiento', 'vence'] },
+  { campo: 'peso', rotulo: 'Peso', palabras: ['peso_kg', 'peso'] },
+  { campo: 'stockMinimo', rotulo: 'Stock mínimo', palabras: ['stock_minimo', 'minimo'] },
+  { campo: 'precio', rotulo: 'Precio', palabras: ['precio', 'importe'] }
+];
+
+const COLUMNAS_UBICACION = [
+  { campo: 'capacidadPallets', rotulo: 'Pallets que entran', palabras: ['pallets_por_posicion', 'pallets', 'capacidad'] },
+  { campo: 'secuenciaPicking', rotulo: 'Orden de recorrido', palabras: ['secuencia_recorrido', 'secuencia', 'orden', 'recorrido'] },
+  { campo: 'codigo', rotulo: 'Nombre de la posición', palabras: ['codigo', 'posicion', 'ubicacion', 'locacion'] },
+  { campo: 'zona', rotulo: 'Zona', palabras: ['zona', 'sector', 'area'] },
+  { campo: 'pasillo', rotulo: 'Pasillo', palabras: ['pasillo', 'calle'] },
+  { campo: 'modulo', rotulo: 'Módulo o bahía', palabras: ['modulo', 'bahia', 'rack', 'estanteria'] },
+  { campo: 'nivel', rotulo: 'Nivel', palabras: ['nivel', 'altura', 'piso'] },
+  { campo: 'hueco', rotulo: 'Hueco', palabras: ['hueco', 'posicion_en_nivel'] },
+  { campo: 'lado', rotulo: 'Lado', palabras: ['lado', 'mano'] },
+  { campo: 'tipo', rotulo: 'Clase de lugar', palabras: ['tipo', 'clase'] },
+  { campo: 'pesoMax', rotulo: 'Peso máximo', palabras: ['peso_max', 'peso maximo'] },
+  { campo: 'alturaMax', rotulo: 'Altura máxima', palabras: ['altura_max', 'altura maxima'] },
+  { campo: 'estado', rotulo: 'Estado', palabras: ['estado'] }
+];
+
+const siNo = (t) => /^(si|sí|s|yes|y|1|true|x|verdadero)$/i.test(String(t || '').trim());
+
+// ------------------------------------------------------- los archivos modelo
+export function modeloDeProductos() {
+  const enc = ['sku', 'descripcion', 'unidad_base', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo'];
+  if (MODULOS.lotes) enc.push('controla_lote', 'controla_vencimiento');
+  if (MODULOS.precios) enc.push('precio');
+
+  const ejemplo = [
+    { sku: 'CER-473', descripcion: 'Cerveza rubia 473 cc', unidad_base: 'UN', codigo_barras: '7730123456789', presentacion: 'Caja x12', codigo_barras_presentacion: '17730123456786', unidades_por_presentacion: 12, peso_kg: 0.5, stock_minimo: 240, controla_lote: 'si', controla_vencimiento: 'si', precio: 48 },
+    { sku: 'AGU-2L', descripcion: 'Agua sin gas 2 L', unidad_base: 'UN', codigo_barras: '7730987654321', presentacion: 'Pack x6', codigo_barras_presentacion: '', unidades_por_presentacion: 6, peso_kg: 2, stock_minimo: '', controla_lote: 'no', controla_vencimiento: 'si', precio: 62 }
+  ];
+  return armarCSV(enc, ejemplo);
+}
+
+export function modeloDeUbicaciones() {
+  const enc = ['codigo', 'zona', 'pasillo', 'modulo', 'nivel', 'hueco', 'lado', 'tipo', 'pallets_por_posicion', 'secuencia_recorrido', 'peso_max', 'altura_max', 'estado'];
+  const ejemplo = [
+    // El nivel 1 es el primer estante; el 0 es el piso, y existe a propósito.
+    { codigo: '03-12-B-02', zona: 'Almacén', pasillo: '03', modulo: '12', nivel: 2, hueco: '02', lado: 'par', tipo: 'rack', pallets_por_posicion: 1, secuencia_recorrido: 120, peso_max: 900, altura_max: 180, estado: 'activa' },
+    { codigo: '03-12-B-00', zona: 'Almacén', pasillo: '03', modulo: '12', nivel: 0, hueco: '00', lado: 'par', tipo: 'piso', pallets_por_posicion: 2, secuencia_recorrido: 118, peso_max: '', altura_max: '', estado: 'activa' },
+    { codigo: 'MUELLE 1', zona: 'Recepción', pasillo: '', modulo: '', nivel: '', hueco: '', lado: '', tipo: 'muelle', pallets_por_posicion: 12, secuencia_recorrido: 10, peso_max: '', altura_max: '', estado: 'activa' }
+  ];
+  return armarCSV(enc, ejemplo);
+}
+
+// ------------------------------------------------------------------- mirar
+/** Lee la planilla y dice qué entendió, SIN tocar nada. Lo que no se entiende se dice antes. */
+export function mirarPlanilla(texto, cual) {
+  const filas = leerCSV(texto);
+  if (filas.length < 2) throw new Error('La planilla no tiene filas debajo del encabezado.');
+  const columnas = cual === 'productos' ? COLUMNAS_PRODUCTO : COLUMNAS_UBICACION;
+  const mapa = adivinarColumnas(filas[0], columnas);
+  const obligatorias = cual === 'productos' ? ['sku', 'descripcion'] : ['codigo'];
+  const faltan = obligatorias.filter((c) => !(c in mapa));
+  return {
+    encabezados: filas[0],
+    mapa,
+    rotulos: Object.fromEntries(columnas.map((c) => [c.campo, c.rotulo])),
+    faltan: faltan.map((c) => columnas.find((x) => x.campo === c).rotulo),
+    filas: enFilas(filas, mapa),
+    cuantas: filas.length - 1
+  };
+}
+
+// ---------------------------------------------------------------- importar
+export async function importarProductos(filas) {
+  const resultado = { creados: 0, actualizados: 0, rechazadas: [] };
+  const existentes = new Set((await listarProductos()).map((p) => p.sku));
+
+  for (const [i, f] of filas.entries()) {
+    const sku = String(f.sku || '').trim().toUpperCase();
+    try {
+      if (!sku) throw new Error('la fila no trae SKU');
+      const unidadBase = (String(f.unidadBase || 'UN').trim().toUpperCase().slice(0, 2) === 'KG') ? 'KG'
+        : UNIDADES_BASE.includes(String(f.unidadBase || '').trim().toUpperCase()) ? String(f.unidadBase).trim().toUpperCase() : 'UN';
+
+      const presentaciones = [{ nombre: 'Unidad', barcode: f.barcode || null, unidades: 1, esBase: true }];
+      if (String(f.presentacion || '').trim()) {
+        presentaciones.push({
+          nombre: String(f.presentacion).trim(),
+          barcode: f.barcodePresentacion || null,
+          // Si no dice cuántas trae, queda vacío. null no es cero: es "no me lo
+          // dijeron", y la plataforma muestra bultos y se calla.
+          unidades: numeroDe(f.unidadesPorPresentacion),
+          esBase: false
+        });
+      }
+
+      const esAlta = !existentes.has(sku);
+      await guardarProducto({
+        sku,
+        descripcion: f.descripcion,
+        unidadBase,
+        presentaciones,
+        controlaLote: siNo(f.controlaLote),
+        controlaVencimiento: siNo(f.controlaVencimiento),
+        peso: numeroDe(f.peso),
+        stockMinimo: numeroDe(f.stockMinimo),
+        precio: numeroDe(f.precio)
+      }, { esAlta });
+
+      existentes.add(sku);
+      resultado[esAlta ? 'creados' : 'actualizados']++;
+    } catch (e) {
+      resultado.rechazadas.push({ fila: i + 2, que: sku || '(sin SKU)', porque: e.message });
+    }
+  }
+  return resultado;
+}
+
+export async function importarUbicaciones(filas) {
+  const resultado = { creados: 0, actualizados: 0, rechazadas: [] };
+  const existentes = new Set((await listarUbicaciones()).map((u) => u.codigo));
+
+  for (const [i, f] of filas.entries()) {
+    const codigo = String(f.codigo || '').trim().toUpperCase();
+    try {
+      if (!codigo) throw new Error('la fila no trae el nombre de la posición');
+      const tipo = String(f.tipo || '').trim().toLowerCase();
+      const nivel = numeroDe(f.nivel);
+      const esAlta = !existentes.has(codigo);
+      await guardarUbicacion({
+        codigo,
+        zona: f.zona,
+        pasillo: f.pasillo,
+        modulo: f.modulo,
+        nivel: nivel === null ? null : Math.trunc(nivel),
+        hueco: f.hueco,
+        lado: String(f.lado || '').trim() || null,
+        tipo: tipo || 'rack',
+        // Si la planilla no lo dice, entra un pallet: es el rack selectivo, que
+        // es casi todo el mercado. El que tenga doble profundidad lo escribe.
+        capacidadPallets: Math.max(1, Math.trunc(numeroDe(f.capacidadPallets) ?? 1)),
+        secuenciaPicking: numeroDe(f.secuenciaPicking),
+        pesoMax: numeroDe(f.pesoMax),
+        alturaMax: numeroDe(f.alturaMax),
+        estado: String(f.estado || '').trim().toLowerCase() === 'bloqueada' ? 'bloqueada' : 'activa'
+      }, { esAlta });
+
+      existentes.add(codigo);
+      resultado[esAlta ? 'creados' : 'actualizados']++;
+    } catch (e) {
+      resultado.rechazadas.push({ fila: i + 2, que: codigo || '(sin nombre)', porque: e.message });
+    }
+  }
+  return resultado;
+}
+
+// ----------------------------------------------------------------- exportar
+// La planilla que sale tiene que poder volver a entrar. Por eso usa los mismos
+// encabezados que el archivo modelo, y por eso hay una prueba de ida y vuelta.
+export async function exportarProductos() {
+  const productos = await listarProductos();
+  const enc = ['sku', 'descripcion', 'unidad_base', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo'];
+  if (MODULOS.lotes) enc.push('controla_lote', 'controla_vencimiento');
+  if (MODULOS.precios) enc.push('precio');
+
+  const filas = productos.map((p) => {
+    const base = (p.presentaciones || []).find((x) => x.esBase) || {};
+    const otra = (p.presentaciones || []).find((x) => !x.esBase) || {};
+    return {
+      sku: p.sku,
+      descripcion: p.descripcion,
+      unidad_base: p.unidadBase,
+      codigo_barras: base.barcode || '',
+      presentacion: otra.nombre || '',
+      codigo_barras_presentacion: otra.barcode || '',
+      unidades_por_presentacion: otra.unidades ?? '',
+      peso_kg: p.peso ?? '',
+      stock_minimo: p.stockMinimo ?? '',
+      controla_lote: p.controlaLote ? 'si' : 'no',
+      controla_vencimiento: p.controlaVencimiento ? 'si' : 'no',
+      precio: p.precio ?? ''
+    };
+  });
+  return armarCSV(enc, filas);
+}
+
+export async function exportarUbicaciones() {
+  const ubicaciones = await listarUbicaciones();
+  const enc = ['codigo', 'zona', 'pasillo', 'modulo', 'nivel', 'hueco', 'lado', 'tipo', 'pallets_por_posicion', 'secuencia_recorrido', 'peso_max', 'altura_max', 'estado'];
+  // Las vacías también salen, y es a propósito: son las que dicen dónde hay lugar.
+  const filas = ubicaciones.map((u) => ({
+    codigo: u.codigo,
+    zona: u.zona ?? '',
+    pasillo: u.pasillo ?? '',
+    modulo: u.modulo ?? '',
+    nivel: u.nivel ?? '',
+    hueco: u.hueco ?? '',
+    lado: u.lado ?? '',
+    tipo: u.tipo,
+    pallets_por_posicion: u.capacidadPallets,
+    secuencia_recorrido: u.secuenciaPicking ?? '',
+    peso_max: u.pesoMax ?? '',
+    altura_max: u.alturaMax ?? '',
+    estado: u.estado
+  }));
+  return armarCSV(enc, filas);
+}
