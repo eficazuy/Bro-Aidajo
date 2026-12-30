@@ -25,6 +25,7 @@ export const MODULOS = {
   importaciones: true,   // control de cargas a llegar
   conteos:       true,
   tareas:        true,
+  lotes:         false,  // lote y vencimiento. Hay empresas que no los usan
   pedidos:       false,  // el módulo de salida y el perfil vendedor
   precios:       false   // sólo tiene sentido con pedidos prendido
 };

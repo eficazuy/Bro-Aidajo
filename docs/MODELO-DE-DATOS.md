@@ -73,6 +73,7 @@ modulos: {
   importaciones: true,   // control de cargas a llegar
   conteos:       true,
   tareas:        true,
+  lotes:         false,  // lote y vencimiento. Hay empresas que no los usan
   pedidos:       false,  // el módulo de salida, apagado de fábrica
   precios:       false   // sólo si el módulo de pedidos lleva importes
 }
@@ -122,10 +123,16 @@ empresa—, no hay contraseña que olvidar, y el alta se hace de parado en el pa
 
 Tres consecuencias que el modelo tiene que sostener:
 
-1. **El QR es por persona y reutilizable, no de un solo uso.** Si el Bro borra los datos del
-   navegador o cambia de celular, pierde la sesión; tiene que poder volver a entrar sin que el
-   jefe le arme un alta nueva. Por eso `reutilizable` y por eso `revocada`, que es la forma de
-   cortarlo el día que esa persona se va.
+1. **El QR es por persona, reutilizable, y NO se entrega: vive en la pantalla del admin.**
+   Decisión de Martín del 2026-12-30. No se imprime, no se manda por WhatsApp y no se pega en
+   ningún lado: el Bro lo escanea de la pantalla de la PC del admin, parado ahí. Si cambia de
+   terminal, vuelve y lo escanea de nuevo. Por eso `reutilizable`, y por eso `revocada`, que es
+   la forma de cortarlo el día que esa persona se va.
+
+   Eso resuelve de raíz la única contracara que tenía entrar sin mail: el QR nunca circula, así
+   que no hay forma de que alguien entre como ese Bro sin estar físicamente frente a la PC del
+   que lo dio de alta. **La presencia hace de contraseña**, y es una contraseña que no se olvida
+   ni se anota en un papel pegado al monitor.
 2. **Una sesión anónima nueva es una persona nueva para Firebase, pero no para la plataforma.**
    Al volver a entrar por el mismo QR, el uid nuevo se agrega al miembro que ya existe. El
    número de Bro no cambia, y los movimientos viejos siguen firmados por el mismo número.
@@ -133,10 +140,9 @@ Tres consecuencias que el modelo tiene que sostener:
 3. **La firma de un movimiento guarda el número de Bro y el nombre, no sólo el uid.** El uid
    puede ser nuevo; la persona es la misma.
 
-La contracara, dicha de frente: quien tenga ese QR entra como ese Bro. Es el mismo nivel de
-control que una tarjeta de fichaje, y para repartir trabajo en un depósito alcanza. Lo que
-protege de verdad es que un Bro **no puede mandar tareas, ni cambiar el plan, ni tocar los
-maestros si el interruptor está apagado**, y eso lo niegan las reglas, no la pantalla.
+Y lo que protege de verdad, además de eso, es que un Bro **no puede mandar tareas, ni cambiar el
+plan, ni tocar los maestros si el interruptor está apagado**: eso lo niegan las reglas de
+Firestore, no la pantalla.
 
 ### `empresas/{e}/depositos/{depositoId}`
 Una empresa puede tener más de un depósito, y la mercadería no se mezcla entre ellos.
@@ -234,9 +240,20 @@ sola letra ni número.
 Las ubicaciones **vacías también se cargan y se guardan**, porque son las que dicen dónde hay lugar.
 Un maestro que sólo trae las ocupadas no sirve para ubicar nada.
 
-### `empresas/{e}/lotes/{loteId}`
-El lote es una entidad propia, no un texto adentro del pallet. Es lo único que permite FEFO y
-responder "este lote, ¿dónde está y a quién se lo mandamos" el día de un retiro de producto.
+### `empresas/{e}/lotes/{loteId}` — **sólo con `modulos.lotes` prendido**
+
+> **Advertencia de Martín, 2026-12-30: hay empresas que no usan lotes, y nada se ata a esto.**
+> Con el módulo apagado, la colección no existe, no hay una sola pantalla que pida un lote, la
+> columna no aparece en ninguna planilla modelo, el FEFO no se ofrece y la palabra «lote» no se
+> escribe en ningún lado. Las existencias llevan `SIN-LOTE` y la plataforma se comporta como si
+> el concepto no existiera. Un cliente de ferretería no tiene por qué enterarse de que esto está.
+>
+> Y con el módulo prendido sigue mandando `producto.controlaLote`, que es por producto: una misma
+> empresa puede llevar lote en los alimentos y no en los descartables.
+
+Cuando se usa, el lote es una entidad propia y no un texto adentro del pallet. Es lo único que
+permite FEFO y responder "este lote, ¿dónde está y a quién se lo mandamos" el día de un retiro
+de producto.
 
 | campo | tipo | para qué |
 |---|---|---|
@@ -278,6 +295,21 @@ El id se arma con esas cuatro cosas:
 
 ```
 id = `${ubicacion}__${palletId}__${sku}__${loteId}`
+```
+
+`loteId` tiene tres formas posibles, y ninguna obliga al cliente a usar lotes:
+
+| forma | cuándo | ejemplo |
+|---|---|---|
+| un lote real | el producto controla lote | `AZU-001__L-2411` |
+| `SIN-LOTE` | **el módulo de lotes está apagado, o el producto no controla lote** | `SIN-LOTE` |
+| un lote implícito por fecha | el producto controla vencimiento pero no lote | `AZU-001__V-20270315` |
+
+El tercero existe porque en distribución es muy común querer la fecha de vencimiento sin llevar
+el número de lote del fabricante. Se resuelve ahí, sin pedirle al cliente un dato que no tiene:
+la fecha misma hace de lote y el FEFO funciona igual.
+
+```
 ```
 
 | campo | tipo |
@@ -356,6 +388,7 @@ La carga que va a llegar. El admin la anota antes de que llegue el camión y se 
 | `referencia` | `{ remito, factura, embarque, contenedor, buque, bl }` |
 | `eta`, `llegada` | timestamp |
 | `estado` | `anunciada` \| `en control` \| `cerrada ok` \| `cerrada con diferencias` \| `ingresada` |
+| `ingresadaPor`, `ingresadaEl` | **quién aprobó el ingreso al stock y cuándo.** Ver abajo |
 | `asignadaA` | numeroBro \| null |
 | `creadaPor`, `cerradaPor` | |
 | `incoterm` | string \| null |
@@ -376,8 +409,12 @@ Tres consecuencias de diseño que no son caprichos:
 
 1. **Controlar no es ingresar.** El control compara lo que llegó contra lo que el proveedor dijo
    que mandaba, deja la diferencia firmada y **no toca el stock**. Si la mercadería entrara sola,
-   el faltante de un proveedor se volvería stock de la empresa sin que nadie lo mirara. El ingreso
-   es un segundo acto, que el admin aprueba.
+   el faltante de un proveedor se volvería stock de la empresa sin que nadie lo mirara.
+   **El ingreso es un segundo acto y lo aprueba el admin** — decisión de Martín del 2026-12-30.
+   El Bro controla y cierra; el stock se mueve recién cuando el admin lo aprueba desde la PC, y
+   ahí queda firmado en `ingresadaPor`. El motivo es el mismo por el que existe la separación:
+   el que recibe la mercadería no puede ser el único que decide que lo que falta ya es problema
+   de la empresa.
 2. **No se muestra lo esperado hasta que se escribe lo contado.** Acá el conteo a ciegas importa
    más que en el inventario, porque hay un proveedor a quien reclamarle.
 3. **Se guarda de a una línea**, porque en una descarga interrumpen, y **no deja cerrar con una
@@ -684,7 +721,8 @@ Se repasa de a un bloque, cerrando uno antes de pasar al siguiente.
 | 1 · Motor de stock: existencias e incrementos, libro de movimientos append-only | **cerrado** |
 | 2 · Maestros: producto, ubicación, lote | **cerrado.** Confirmó que **el SKU no se cambia nunca**: uno mal cargado se da de baja y se crea de nuevo, porque cambiarlo rompería la trazabilidad hacia atrás sin que nadie se entere |
 | 3 · Perfiles y accesos | **cerrado.** El Bro entra **sin mail**, con sesión anónima atada a su número, por un QR por persona, reutilizable y revocable. El admin lo da Sofisticado y recibe el link de establecer contraseña de Firebase, no una clave por mail |
-| 4 · Procesos: importación, conteo, tareas, pedidos | en curso |
+| 4 · Procesos: importación, conteo, tareas, pedidos | **cerrado.** El ingreso al stock después del control **lo aprueba el admin**, no el Bro que controló |
+| Correcciones suyas del 30/12 | El QR vive en la pantalla del admin y no se entrega. **Los lotes son un módulo apagado de fábrica**: hay empresas que no los usan y nada se ata a ellos |
 
 ---
 
