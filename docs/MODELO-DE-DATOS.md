@@ -648,6 +648,19 @@ ninguno obliga a volver sobre el anterior.
 
 ---
 
+### Repaso del modelo con Martín, 30 de diciembre de 2026
+
+Se repasa de a un bloque, cerrando uno antes de pasar al siguiente.
+
+| bloque | estado |
+|---|---|
+| 1 · Motor de stock: existencias e incrementos, libro de movimientos append-only | **cerrado** |
+| 2 · Maestros: producto, ubicación, lote | **cerrado.** Confirmó que **el SKU no se cambia nunca**: uno mal cargado se da de baja y se crea de nuevo, porque cambiarlo rompería la trazabilidad hacia atrás sin que nadie se entere |
+| 3 · Perfiles y accesos | en curso |
+| 4 · Procesos: importación, conteo, tareas, pedidos | pendiente |
+
+---
+
 ### Valores por defecto con los que se arranca si no decís otra cosa
 
 Las cuatro que quedan no frenan nada y las cuatro se cambian después sin costo. Para no
