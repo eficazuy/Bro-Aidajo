@@ -1,0 +1,665 @@
+# Modelo de datos — Plataforma de depósito (Admin + Bro)
+
+Versión del documento: 1.2 · 30 de diciembre de 2026
+Cambio de la 1.1: entró el módulo de pedidos (sección 4 bis), el perfil vendedor y los módulos activables.
+Cambio de la 1.2: precio simple en el producto, importe en la línea del pedido, sin listas ni facturación.
+Estado: **para revisar con Martín. Nada construido todavía.**
+
+---
+
+## 0. Las siete reglas de las que sale todo el modelo
+
+Antes de la primera colección, esto es lo que el modelo tiene que garantizar. Cada decisión de
+más abajo está acá explicada.
+
+1. **El depósito es de la empresa, no de la persona.** La persona es un miembro con un rol.
+   Si un Bro se va, su trabajo queda y el depósito sigue igual.
+2. **El stock no se escribe: se deriva.** Nadie escribe "ahora hay 18". Se escribe un movimiento
+   ("entraron 6", "se ajustaron −3 por rotura") y la existencia se mueve con un incremento.
+   El libro de movimientos es la verdad y el stock es su saldo.
+3. **Nada se pisa.** Cada Bro escribe sus propios documentos y usa incrementos, que son
+   conmutativos. Tres personas trabajando en el mismo turno no se bloquean entre ellas.
+   Esto mata el candado de un solo escritor que tiene Bro° hoy.
+4. **Todo movimiento viene firmado.** Quién, cuándo, desde dónde, hacia dónde, y por qué
+   cuando el stock cambia sin que entre ni salga mercadería.
+5. **Offline es el estado normal, no la excepción.** En el fondo de un depósito no hay señal.
+   Todas las escrituras son de un tipo que Firestore puede encolar en el teléfono y subir sola.
+6. **Un código de barras tiene un solo dueño.** Un escaneo es una sola lectura y devuelve
+   si eso es un producto, una ubicación o un pallet.
+7. **El lote y la ubicación son entidades, no textos.** Es lo único que permite FEFO,
+   trazabilidad hacia atrás y saber dónde hay lugar.
+
+---
+
+## 1. Identidades y acceso
+
+### `usuarios/{uid}`
+El índice que el login lee primero: dado un usuario de Firebase, a qué empresa pertenece.
+Sin esto, cada arranque de la app tendría que recorrer empresas buscándose.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `empresaId` | string | a qué empresa entra |
+| `rol` | `admin` \| `bro` \| `vendedor` | se repite acá sólo para que la app pinte la pantalla correcta antes de leer nada más |
+| `nombre` | string | con el que firma los movimientos |
+| `creado` | timestamp | |
+
+### `empresas/{empresaId}`
+Una instalación = una empresa. Como la app se clona con otra Firebase por cliente vendido,
+en la práctica cada base tiene una sola empresa; igual el modelo la nombra, porque es lo que
+permite que mañana una base tenga dos sin rehacer nada.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `nombre`, `rut`, `direccion` | string | encabezado de etiquetas y planillas |
+| `plan` | `free` \| `demo` \| `vip` \| `monaco` | lo que habilita |
+| `creada`, `vence` | timestamp | la demo de 60 días |
+| `config` | mapa | ver abajo |
+
+`config` reúne todo lo que un cliente cambia sin tocar código:
+
+- `formatoUbicacion`: la máscara con la que se arman y se muestran los códigos (`ZZ-PP-N-HH`).
+  El usuario la define; no hay formato impuesto.
+- `conteoCiego`: `siempre` \| `opcional` \| `nunca`.
+- `fefo`: `obligatorio` \| `sugerido` \| `apagado`.
+- `diasAlertaVencimiento`: por defecto 30.
+- `brosDanAltas`: interruptor, apagado de fábrica. Si está apagado, un Bro no crea productos
+  ni ubicaciones; lo que modifica le queda al admin como aviso.
+- `permiteStockNegativo`: siempre `false`, queda escrito para que nadie lo discuta dos veces.
+- `modulos`: qué partes de la plataforma existen en esta instalación.
+
+```
+modulos: {
+  importaciones: true,   // control de cargas a llegar
+  conteos:       true,
+  tareas:        true,
+  pedidos:       false,  // el módulo de salida, apagado de fábrica
+  precios:       false   // sólo si el módulo de pedidos lleva importes
+}
+```
+
+**Un módulo apagado no existe**: no aparece en la navegación, no se crean sus colecciones y
+no se le muestra al cliente el hueco de una función que no compró. Es la palanca con la que se
+arma cada clon y, el día que haya planes, la palanca con la que se arman los planes.
+
+### `empresas/{e}/miembros/{uid}`
+Quién trabaja acá y qué puede hacer.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `rol` | `admin` \| `bro` \| `vendedor` | **tres oficios distintos, no tres rangos.** El admin manda, el Bro hace, el vendedor vende. Ver el módulo de pedidos |
+| `numeroBro` | number \| null | Bro 1, Bro 2, Bro 3. **Nunca se reusa**: si el Bro 2 se va, el que entra es el Bro 4, porque reusar el número haría que los movimientos viejos aparezcan firmados por quien llegó después |
+| `nombre` | string | con el que se firma |
+| `activo` | bool | dar de baja no borra nada |
+| `alta`, `baja` | timestamp | |
+| `permisos` | mapa | excepciones puntuales por persona, sobre lo que da el rol |
+
+### `invitaciones/{codigo}` *(colección raíz, no cuelga de la empresa)*
+El QR de alta. Tiene que vivir en la raíz porque quien lo lee todavía no está autenticado
+y por lo tanto no es miembro de ninguna empresa.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `empresaId`, `depositoId` | string | a dónde entra |
+| `rol` | `bro` | |
+| `nombre` | string | el admin ya lo dio de alta por nombre; el QR sólo lo conecta |
+| `usos`, `maxUsos` | number | de un solo uso por defecto |
+| `expira` | timestamp | |
+| `creadaPor` | uid | |
+
+El QR lleva una dirección web, no un código para tipear: el Bro apunta con **la cámara del
+celular**, el navegador abre la app ya dado de alta y no instala ni escribe nada antes.
+Es lo que importa cuando eso pasa parado en un pasillo.
+
+### `empresas/{e}/depositos/{depositoId}`
+Una empresa puede tener más de un depósito, y la mercadería no se mezcla entre ellos.
+
+| campo | tipo |
+|---|---|
+| `nombre`, `direccion` | string |
+| `activo` | bool |
+
+---
+
+## 2. Maestros
+
+### `empresas/{e}/productos/{sku}`
+**El id del documento es el SKU.** No se toca nunca, porque es la llave con la que lo nombran
+todas las existencias y todos los movimientos. Si hay que cambiarlo, se da de baja y se crea otro.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `sku` | string | repetido adentro para poder exportarlo |
+| `descripcion` | string | |
+| `unidadBase` | `UN` \| `KG` \| `LT` \| `MT` | **en qué unidad se guarda el stock**. Todo lo demás convierte a ésta |
+| `presentaciones` | array | ver abajo |
+| `barcodes` | array de string | los códigos que apuntan a este producto (el índice real está en otra colección) |
+| `imagen` | string | ruta en Storage, o `null` |
+| `controlaLote` | bool | si es `true`, no se puede recibir ni ubicar sin lote |
+| `controlaVencimiento` | bool | habilita FEFO y las alertas |
+| `diasAlertaVencimiento` | number \| null | si es `null`, usa el de la empresa |
+| `abc` | `A` \| `B` \| `C` \| null | se calcula solo con los movimientos; manda el conteo cíclico |
+| `peso`, `volumen` | number \| null | para los topes de la ubicación |
+| `stockMinimo` | number \| null | alerta de reposición |
+| `precio` | number \| null | **precio simple de venta, sin IVA.** Sólo con `config.modulos.precios` prendido |
+| `moneda` | `UYU` \| `USD` | una sola por empresa, elegida en `config` |
+| `precioActualizado` | timestamp \| null | para que se vea cuándo se tocó por última vez |
+| `activo` | bool | dar de baja nunca borra: hay movimientos viejos que lo nombran |
+
+**`presentaciones`** es lo que resuelve el tipo de unidad y su conversión:
+
+```
+presentaciones: [
+  { nombre: "Unidad",  barcode: "7730123456789", unidades: 1,  esBase: true },
+  { nombre: "Caja x12", barcode: "17730123456786", unidades: 12 },
+  { nombre: "Pallet",   barcode: null,             unidades: 480 }
+]
+```
+
+Por qué así y no un solo campo `porUnidad`: en logística el mismo producto entra por caja,
+se guarda por pallet y sale por unidad, y cada presentación tiene **su propio código de barras**
+(el EAN-13 de la unidad y el DUN-14 de la caja son códigos distintos). Si el Bro escanea el
+código de la caja, la app tiene que sumar 12, no 1. Ese es el error de conteo más caro que
+existe en un depósito y se evita acá, en el maestro.
+
+Si no se sabe cuántas unidades trae una presentación, el campo queda vacío: **`null` no es cero,
+es "no me lo dijeron"**, y ahí la app muestra bultos y se calla la boca.
+
+### `empresas/{e}/barcodes/{codigo}`
+El id del documento **es el código escaneado**. Es la colección más importante de la operativa
+diaria: un escaneo es **una sola lectura** y no una búsqueda.
+
+| campo | tipo |
+|---|---|
+| `tipo` | `producto` \| `ubicacion` \| `pallet` \| `lote` |
+| `ref` | string (el sku, el código de ubicación, el id de pallet) |
+| `unidades` | number \| null (si es el código de una presentación, cuántas unidades base vale) |
+| `creadoPor`, `creado` | |
+
+Como el código es el id, **la base misma garantiza que tenga un solo dueño**: no hay forma de
+que el mismo código quede apuntando a un producto y a una ubicación. Si se intenta, la app
+dice de quién es, con nombre, en vez de pisarlo.
+
+Los guiones de un código se sacan **sólo si lo que queda son puros números**: así un EAN tipeado
+con guiones encuentra al producto, pero `P-04812` o `MUELLE-1` conservan el suyo.
+
+### `empresas/{e}/ubicaciones/{codigo}`
+El id es el código de la ubicación, tal como el usuario lo escribe (`03-12-B-02`, `1C2`,
+`MUELLE 1`, `CÁMARA`). **El formato lo pone el usuario y la app no lo discute**: si el encargado
+dice que ese lugar existe, existe, porque él está parado ahí y la app no. Lo único que se
+rechaza es un nombre de más de 24 caracteres, porque no entra en una etiqueta, y uno sin una
+sola letra ni número.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `zona` | string | Recepción, Almacén, Picking, Cámara, Despacho, Cuarentena |
+| `pasillo`, `modulo`, `nivel`, `hueco` | string / number | las partes, cuando la ubicación es un rack. **El nivel se cuenta de abajo hacia arriba y el 0 es el piso**, para poder sumar niveles arriba sin renumerar nada |
+| `lado` | `par` \| `impar` \| `A` \| `B` \| null | izquierda y derecha del pasillo |
+| `tipo` | `rack` \| `piso` \| `muelle` \| `picking` \| `cuarentena` \| `transito` \| `nombrada` | cambia las reglas: a una de `transito` se puede mandar mercadería sin pallet, a una de `cuarentena` no se le hace picking |
+| `capacidadPallets` | number | **cuántos pallets entran en ese hueco** (1 en un rack selectivo, 2 o 3 en doble profundidad, muchos en una zona de piso) |
+| `ocupados` | number | contador que se mueve con incrementos, nunca escrito a mano |
+| `estado` | `activa` \| `bloqueada` | una ubicación rota, en reparación o con una gotera no recibe mercadería y la app lo dice |
+| `secuenciaPicking` | number | **el orden en que se recorre el depósito**. Es lo que hace que una lista de preparación no te mande a ir y volver tres veces por el mismo pasillo. Sin esto, el picking existe pero camina el doble |
+| `pesoMax`, `alturaMax` | number \| null | los niveles altos de un rack no aguantan lo mismo que el piso |
+| `permiteMezclaSku` | bool | en una ubicación de picking, sí; en una de almacén, normalmente no |
+| `permiteMezclaLote` | bool | mezclar lotes en un hueco es lo que arruina la trazabilidad |
+
+Las ubicaciones **vacías también se cargan y se guardan**, porque son las que dicen dónde hay lugar.
+Un maestro que sólo trae las ocupadas no sirve para ubicar nada.
+
+### `empresas/{e}/lotes/{loteId}`
+El lote es una entidad propia, no un texto adentro del pallet. Es lo único que permite FEFO y
+responder "este lote, ¿dónde está y a quién se lo mandamos" el día de un retiro de producto.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `sku` | string | |
+| `codigo` | string | el número de lote del fabricante |
+| `vencimiento` | date \| null | **la fecha que manda el FEFO** |
+| `fabricacion` | date \| null | |
+| `proveedor` | string \| null | |
+| `importacionId` | string \| null | en qué embarque entró |
+| `estado` | `liberado` \| `cuarentena` \| `bloqueado` \| `vencido` | mercadería que está pero no se puede usar. Un depósito real tiene bastante |
+| `creado`, `creadoPor` | | |
+
+`loteId` se arma como `{sku}__{codigo}` normalizado, así que el mismo lote del mismo producto
+no se puede cargar dos veces por un espacio de más.
+
+---
+
+## 3. Pallets y existencias
+
+### `empresas/{e}/pallets/{palletId}`
+El pallet es la unidad de manejo: una etiqueta que agrupa mercadería y se mueve entera.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `codigo` | string | lo que dice la etiqueta. Máximo 24 caracteres |
+| `ubicacion` | string \| null | dónde está. `null` = armado y todavía sin ubicar |
+| `estado` | `abierto` \| `cerrado` \| `liberado` | abierto admite que le sumen; cerrado es una estiba terminada; liberado es la tarima vacía |
+| `tipoTarima` | `chep` \| `blanco` \| `propio` \| null | |
+| `armadoPor`, `armadoEl` | | **quién armó y cuándo** |
+| `cerradoEl`, `desarmadoPor`, `desarmadoEl` | | |
+| `importacionId` | string \| null | de qué carga salió |
+| `alturaCm`, `pesoKg` | number \| null | contra los topes de la ubicación |
+| `bultos`, `unidades` | number | resúmenes para no tener que leer las existencias al pintar una lista. Se mueven con incrementos |
+
+### `empresas/{e}/existencias/{id}` — **el corazón del modelo**
+
+Una existencia es *tanta cantidad de un producto, de un lote, en una ubicación, dentro de un pallet*.
+El id se arma con esas cuatro cosas:
+
+```
+id = `${ubicacion}__${palletId}__${sku}__${loteId}`
+```
+
+| campo | tipo |
+|---|---|
+| `depositoId`, `ubicacion`, `palletId`, `sku`, `loteId` | string (repetidos para poder filtrar) |
+| `cantidad` | number — **siempre en la unidad base del producto** |
+| `bultos` | number — cuántos bultos de la presentación con que se cargó |
+| `estado` | `disponible` \| `reservado` \| `cuarentena` \| `bloqueado` |
+| `reservado` | number — comprometido por un pedido, todavía en el hueco |
+| `vencimiento` | date \| null — **copiado del lote a propósito**, para poder pedir FEFO con una sola consulta |
+| `actualizado` | timestamp |
+
+Por qué un documento por combinación y no una lista adentro del pallet:
+
+- **Un producto puede estar en muchas ubicaciones** y una consulta por SKU tiene que ser barata.
+- **Un pallet puede tener varios productos y varios lotes**, que era el caso que rompía el conteo
+  en Bro° (el total daba bien con dos diferencias adentro).
+- **Dos Bros tocando el mismo pallet no se pisan**, porque cada uno escribe el documento de su
+  propia línea, no el pallet entero.
+- `cantidad` se mueve **siempre con `FieldValue.increment()`**, que es conmutativo y además
+  **funciona con el celular sin señal**: Firestore lo encola y lo aplica al llegar, sin importar
+  en qué orden lleguen los de los demás. Una transacción, en cambio, no funciona offline.
+  Esta sola decisión es la que hace que la app ande en el fondo del depósito.
+
+El documento se borra cuando `cantidad` llega a cero. El rastro no se pierde: está en movimientos.
+
+### `empresas/{e}/movimientos/{movId}` — **el libro**
+Append-only. **Nunca se modifica ni se borra, y las reglas de Firestore lo impiden.**
+El stock es el saldo de este libro; si alguna vez las existencias y el libro no coinciden,
+**manda el libro** y las existencias se recalculan.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `tipo` | ver abajo | |
+| `sku`, `loteId` | string | |
+| `cantidad` | number | en unidad base, con signo según el tipo |
+| `presentacion`, `bultos` | | con qué se contó, para poder auditarlo |
+| `desde` | `{ deposito, ubicacion, pallet }` \| null | |
+| `hacia` | `{ deposito, ubicacion, pallet }` \| null | |
+| `motivo` | string \| null | **obligatorio en los ajustes** |
+| `quien` | `{ uid, nombre, numeroBro }` | **la persona, no el aparato** |
+| `aparato` | string | al lado de la persona, no en su lugar |
+| `cuando` | timestamp | |
+| `ref` | `{ tareaId, importacionId, conteoId, pedidoId }` | contra qué documento se hizo |
+| `clave` | string | **clave de idempotencia** generada en el teléfono. Si el mismo movimiento se sube dos veces porque la señal se cortó, el segundo se descarta en vez de duplicar el stock |
+
+Tipos de movimiento, que son los verbos del depósito:
+
+| tipo | qué hace con el stock | de dónde sale |
+|---|---|---|
+| `recepcion` | suma | se cerró una línea de importación y se decidió ingresar |
+| `ubicacion` | mueve | el Bro puso el pallet en un hueco |
+| `traslado` | mueve | cambio de ubicación de un pallet o de parte de él |
+| `armado` | mueve | se subió mercadería a un pallet |
+| `desarme` | mueve o resta | se bajó mercadería, entera o parcial |
+| `picking` | mueve | se sacó para un pedido |
+| `despacho` | resta | salió del depósito |
+| `ajuste` | suma o resta | **el único donde el stock cambia sin que entre ni salga mercadería**, o sea donde se tapa un faltante. Por eso exige motivo y queda más firmado que ninguno |
+| `conteo` | no toca nada | deja constancia de lo contado; el ajuste que surja es un movimiento aparte |
+
+El ajuste pide motivo de un toque entre seis — **Rotura, Faltante, Sobrante, Error al cargar,
+Mal etiquetado, Otro** — y sólo *Otro* abre un campo para escribir. Eso se contesta con guantes
+y de parado: si el único camino fuera tipear, el encargado pondría un punto y seguiría.
+
+---
+
+## 4. Procesos
+
+### `empresas/{e}/importaciones/{impId}`
+La carga que va a llegar. El admin la anota antes de que llegue el camión y se la manda a un Bro.
+
+| campo | tipo |
+|---|---|
+| `tipo` | `importacion` \| `compra local` \| `devolucion` \| `transferencia` |
+| `proveedor` | string |
+| `referencia` | `{ remito, factura, embarque, contenedor, buque, bl }` |
+| `eta`, `llegada` | timestamp |
+| `estado` | `anunciada` \| `en control` \| `cerrada ok` \| `cerrada con diferencias` \| `ingresada` |
+| `asignadaA` | numeroBro \| null |
+| `creadaPor`, `cerradaPor` | |
+| `incoterm` | string \| null |
+
+#### `.../importaciones/{impId}/lineas/{lineaId}`
+
+| campo | tipo |
+|---|---|
+| `sku`, `descripcionProveedor` | |
+| `loteEsperado`, `vencimientoEsperado` | |
+| `cantidadEsperada`, `presentacion` | |
+| `cantidadContada`, `contadaPor`, `contadaEl` | |
+| `diferencia` | number (calculada al cerrar) |
+| `observacion` | string |
+| `cerrada` | bool |
+
+Tres consecuencias de diseño que no son caprichos:
+
+1. **Controlar no es ingresar.** El control compara lo que llegó contra lo que el proveedor dijo
+   que mandaba, deja la diferencia firmada y **no toca el stock**. Si la mercadería entrara sola,
+   el faltante de un proveedor se volvería stock de la empresa sin que nadie lo mirara. El ingreso
+   es un segundo acto, que el admin aprueba.
+2. **No se muestra lo esperado hasta que se escribe lo contado.** Acá el conteo a ciegas importa
+   más que en el inventario, porque hay un proveedor a quien reclamarle.
+3. **Se guarda de a una línea**, porque en una descarga interrumpen, y **no deja cerrar con una
+   línea sin contar**.
+
+### `empresas/{e}/conteos/{conteoId}`
+El inventario como sesión: alguien lo empieza, sobre un alcance elegido, y se puede pausar.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `alcance` | `deposito` \| `zona` \| `pasillo` \| `ubicaciones` \| `productos` \| `listado` \| `abc` | el punto 5 de tu lista entero |
+| `alcanceRef` | array | las zonas, pasillos, ubicaciones o SKU elegidos, o el listado importado |
+| `modo` | `ciego` \| `abierto` | |
+| `estado` | `abierto` \| `pausado` \| `cerrado` | |
+| `asignadoA` | array de numeroBro | varios Bros contando la misma sesión |
+| `iniciadoPor`, `cerradoPor` | | |
+| `congelado` | bool | **si el alcance se congela, los movimientos sobre esas ubicaciones se frenan mientras dure el conteo**. Si no, el encargado cuenta 40, alguien saca 6, y la diferencia la paga él |
+
+#### `.../conteos/{conteoId}/lineas/{lineaId}`
+
+| campo | tipo |
+|---|---|
+| `ubicacion`, `palletId`, `sku`, `loteId` | |
+| `esperado` | number (la foto del stock al abrir la sesión) |
+| `contado` | number \| null |
+| `diferencia` | number |
+| `contadoPor`, `contadoEl` | |
+| `recuento` | number \| null — **el segundo conteo de las líneas con diferencia** |
+| `ajustada` | bool — si se aplicó el ajuste |
+
+Dos reglas de oficio que el modelo tiene que sostener:
+
+- **El conteo reconcilia por SKU y por lote, no por total.** Un pallet mixto da bien el total
+  con dos diferencias adentro, y es el error más caro de todos porque pasa inadvertido.
+- **Una diferencia se recuenta antes de ajustar.** La mitad de las diferencias son de conteo,
+  no de stock. El ajuste nunca es automático: la app no toca el inventario sola.
+
+### `empresas/{e}/tareas/{tareaId}`
+Lo que la empresa le manda a una persona.
+
+| campo | tipo |
+|---|---|
+| `tipo` | `contar` \| `mover` \| `cargar` \| `armar` \| `controlar carga` \| `preparar pedido` \| `revisar` |
+| `paraBro` | numeroBro \| null (sin dueño la ve cualquiera, a propósito) |
+| `ref` | a qué apunta: pallet, ubicación, producto, importación, pedido, conteo |
+| `instruccion` | string |
+| `vence` | timestamp \| null |
+| `estado` | `pendiente` \| `en curso` \| `cerrada` \| `cancelada` |
+| `creadaPor`, `cerradaPor`, `cerradaEl` | |
+| `cerradaCon` | `trabajo` \| `mano` |
+
+**La tarea se cierra con el trabajo, no con un tilde.** Cuando el movimiento que la cumple se
+escribe, la tarea se cierra sola y firmada por quien la hizo. Un tilde aparte sería una segunda
+verdad sobre lo mismo, y el primero que cuenta sin tildar deja al jefe mirando como pendiente
+algo ya hecho. Sólo las de `revisar` se marcan a mano, porque revisar no deja rastro en el stock.
+
+Y **mandar la tarea es dar el permiso**: si no, el jefe manda "armá el pallet P-900" y al Bro le
+salta que las altas las hace el admin. La orden vale sólo para lo que dice y para quien se la mandaron.
+
+### `empresas/{e}/contadores/{nombre}`
+Numeradores que tienen que ser únicos: `numeroBro`, `numeroPallet`, `numeroConteo`.
+Se mueven dentro de una transacción. Son los únicos lugares del modelo donde hace falta una
+transacción, y están todos del lado del admin, que siempre tiene señal.
+
+### `empresas/{e}/avisos/{avisoId}`
+Lo que el admin tiene que ver arriba del tablero: un Bro modificó un producto, una carga cerró
+con diferencias, un ajuste grande, un lote que vence. Es la bandeja del jefe, no un log.
+
+---
+
+## 4 bis. Módulo de pedidos — la salida
+
+**Decisión de Martín del 2026-12-30: el módulo existe, pero va aparte y se puede apagar**, porque
+cuánto se usa depende de cada cliente, y porque se lo puede dar a un vendedor sin abrirle el
+resto de la plataforma. Vive detrás de `config.modulos.pedidos`. Con el módulo apagado, la
+plataforma entera se comporta exactamente igual que sin él: `reservado` queda en cero y no hay
+una sola pantalla que cambie. Eso es lo que lo hace seguro de apagar.
+
+### `empresas/{e}/clientes/{clienteId}`
+Si hay pedidos, hace falta a quién se le venden. Es un maestro chico y se carga igual que los
+otros, por planilla con archivo modelo.
+
+| campo | tipo | para qué |
+|---|---|---|
+| `nombre`, `rut` | string | |
+| `direcciones` | array | **un cliente entrega en más de un lado**: la sucursal, el depósito, la obra |
+| `contacto` | `{ nombre, telefono, mail }` | |
+| `vendedorUid` | string \| null | quién lo atiende |
+| `condiciones` | `{ diasEntrega, horarioRecepcion, observacion }` | el dato que evita el camión que llega y no lo reciben |
+| `activo` | bool | |
+
+### `empresas/{e}/pedidos/{pedidoId}`
+
+| campo | tipo | para qué |
+|---|---|---|
+| `numero` | number | del contador, para nombrarlo por teléfono |
+| `clienteId`, `direccionEntrega` | | |
+| `referencia` | string | la orden de compra del cliente |
+| `estado` | ver abajo | |
+| `fechaPedido`, `fechaEntrega` | date | |
+| `prioridad` | `normal` \| `urgente` | ordena la cola de preparación |
+| `creadoPor` | `{ uid, nombre, rol }` | **un pedido sabe si lo creó el admin o el vendedor** |
+| `asignadoA` | numeroBro \| null | quién lo prepara |
+| `preparadoEl`, `despachadoEl` | timestamp | |
+| `transporte` | `{ empresa, chofer, matricula }` \| null | |
+| `observacion` | string | |
+| `importe` | number \| null | sólo si `config.modulos.precios` está prendido |
+
+#### `.../pedidos/{pedidoId}/lineas/{lineaId}`
+
+| campo | tipo |
+|---|---|
+| `sku`, `presentacion` | |
+| `cantidadPedida` | number (en unidad base) |
+| `cantidadPreparada` | number |
+| `faltante` | number — lo que no había, con su motivo |
+| `sugerencias` | array de `{ loteId, ubicacion, cantidad }` — **lo que la plataforma propone sacar** |
+| `tomado` | array de `{ loteId, ubicacion, palletId, cantidad }` — lo que el Bro sacó de verdad |
+| `precio`, `importe` | number \| null — **el precio se copia acá al confirmar el pedido y después no se mueve** |
+
+### Los cinco estados, y quién puede tocar qué en cada uno
+
+| estado | quién lo mueve | se puede editar |
+|---|---|---|
+| `borrador` | vendedor o admin | **sí, entero.** Todavía no existe para el depósito |
+| `confirmado` | vendedor o admin | sí: el stock todavía no se reservó |
+| `en preparación` | admin o el Bro al empezar | **sólo el admin, y queda registrado.** El Bro ya caminó |
+| `preparado` | el Bro, al terminar | no. Se cancela y se rehace |
+| `despachado` | admin | no, nunca. Ya salió a la calle |
+
+La regla de fondo es una sola y es de oficio: **un pedido se edita libremente hasta que alguien
+empieza a caminar el depósito.** Después de eso, cada cambio es un viaje más de una persona, así
+que lo autoriza el admin y queda firmado. Si no, el vendedor agrega una línea a las cuatro de la
+tarde y el Bro se entera cuando ya cerró el camión.
+
+### La reserva, que es la razón de ser del campo `reservado`
+
+Al confirmar un pedido **no se reserva nada**. La reserva se hace cuando el pedido pasa a
+preparación: se incrementa `reservado` en las existencias que se van a tocar. A partir de ahí:
+
+```
+disponible = cantidad − reservado
+```
+
+**Ese es el único número que ve un vendedor.** Nunca el total. Es lo que evita que dos vendedores
+vendan el mismo pallet un viernes a la tarde, que es el problema más común y más caro de toda la
+salida de mercadería. Al despachar, el movimiento resta `cantidad` y libera `reservado` a la vez.
+
+### La preparación, que es donde el maestro de ubicaciones rinde
+
+La plataforma arma las sugerencias de cada línea con tres criterios, en este orden:
+
+1. **FEFO**: primero el lote que vence antes, y sólo entre los `disponible` y `liberado`.
+2. **Pallet entero antes que suelto**: si el pedido se lleva un pallet completo, se saca completo
+   y no se abre uno nuevo. Abrir un pallet para sacar dos cajas crea una ubicación de picking
+   que nadie pidió.
+3. **Secuencia de recorrido**: las líneas se ordenan por `secuenciaPicking`, así que el recorrido
+   es una sola pasada. Sin esto el picking existe pero el Bro camina el doble.
+
+El Bro puede no estar de acuerdo con la sugerencia, y tiene razón más veces de las que uno cree:
+el pallet sugerido puede estar atrás de otro. Entonces **escanea lo que realmente sacó**, eso va a
+`tomado`, y si el lote no es el sugerido la plataforma lo acepta y lo deja anotado en vez de
+discutirle. Lo que no acepta nunca es sacar de un lote `bloqueado` o `vencido`.
+
+### Los precios, con el criterio que eligió Martín el 2026-12-30
+
+**Precio simple, y nada más que eso.** Un precio por producto en el maestro, el importe en la
+línea del pedido, y el total del pedido. Sin listas de precios por cliente, sin descuentos, sin
+moneda por línea, sin IVA discriminado y sin facturación. Todo eso es un ERP y no es lo que vendés;
+el día que un cliente lo pida, se integra con el sistema que ya tiene.
+
+Tres detalles del modelo que no son caprichos:
+
+1. **El precio se congela en la línea al confirmar el pedido.** Se copia de `producto.precio` y
+   después no se mueve nunca. Si no, el día que el admin actualiza la lista, los pedidos de la
+   semana pasada cambian de importe solos y el vendedor queda contestando por un número que él
+   nunca dijo.
+2. **El precio lo edita sólo el admin.** El vendedor lo ve y lo usa, no lo escribe. Si no, el
+   descuento se hace en el campo del precio y nadie se entera.
+3. **El precio es sin IVA, y está escrito en la pantalla.** Un número que no dice si lleva impuesto
+   adentro es un número que alguien va a leer al revés.
+
+La moneda es una sola por empresa, en `config.moneda`. Mezclar monedas en el mismo depósito es el
+tipo de cosa que parece gratis al diseñarla y después aparece en cada total de cada pantalla.
+
+### Qué ve un vendedor, y qué no
+
+Esto es lo que hace que el módulo se pueda entregar a alguien de afuera del depósito:
+
+- **Ve**: sus clientes, sus pedidos, el estado de cada uno, el **disponible** por producto y el precio.
+- **No ve**: ubicaciones, pallets, lotes, conteos, ajustes, trazabilidad, puntajes ni el equipo.
+- **No escribe** una sola existencia ni un solo movimiento. Un vendedor no puede tocar el stock,
+  ni siquiera por error, porque las reglas de Firestore no se lo permiten.
+
+Dicho de frente: un vendedor que ve el inventario completo de un depósito termina prometiendo
+mercadería que está bloqueada o comprometida. Mostrarle sólo el disponible no es desconfianza,
+es lo que hace que su promesa se pueda cumplir.
+
+---
+
+## 5. Lo que se calcula y no se guarda
+
+Nada de esto es una colección, y conviene que nunca lo sea, porque un dato guardado que se
+calcula mal en algún lado se vuelve dos verdades:
+
+- **Stock por producto**: suma de las existencias de ese SKU.
+- **Puntaje de una persona**: suma de lo que la app paga por cada movimiento firmado por ella.
+  Lo que no está firmado va junto en una fila "sin firmar", no se reparte.
+- **Posiciones libres**: ubicaciones donde `ocupados < capacidadPallets` y `estado = activa`.
+- **FEFO**: existencias de ese SKU ordenadas por `vencimiento`, estado `disponible`.
+- **Disponible para vender**: `cantidad − reservado`, de las existencias en estado
+  `disponible` y con el lote `liberado`. Es el único número que ve un vendedor.
+- **Por vencer**: existencias con `vencimiento` dentro de los días de alerta.
+- **ABC**: los SKU ordenados por cantidad de movimientos de los últimos 90 días.
+
+---
+
+## 6. Índices que hay que crear en Firestore
+
+Sin estos, las consultas de la operativa diaria fallan en producción aunque anden en el emulador:
+
+1. `existencias`: `sku` + `estado` + `vencimiento` → FEFO.
+2. `existencias`: `ubicacion` + `sku` → qué hay en un hueco.
+3. `existencias`: `palletId` → el contenido de un pallet.
+4. `existencias`: `estado` + `vencimiento` → lo que está por vencer.
+5. `movimientos`: `cuando` desc → el libro.
+6. `movimientos`: `quien.uid` + `cuando` desc → el puntaje y la trazabilidad por persona.
+7. `movimientos`: `sku` + `cuando` desc → la historia de un producto.
+8. `movimientos`: `loteId` + `cuando` desc → **el retiro de producto**.
+9. `ubicaciones`: `zona` + `secuenciaPicking` → el recorrido.
+10. `tareas`: `paraBro` + `estado` + `vence` → el turno del Bro.
+11. `pedidos`: `estado` + `fechaEntrega` → la cola de preparación *(sólo con el módulo prendido)*.
+12. `pedidos`: `creadoPor.uid` + `fechaPedido` desc → los pedidos de un vendedor.
+
+---
+
+## 7. Reglas de seguridad, en una frase cada una
+
+- **Leer** cualquier cosa de `empresas/{e}`: sólo si existe `empresas/{e}/miembros/{uid}` y está activo.
+- **Escribir maestros** (productos, ubicaciones, lotes): sólo `admin`, salvo que `config.brosDanAltas`
+  esté prendido.
+- **Crear movimientos**: cualquier miembro activo. **Modificar o borrar un movimiento: nadie, nunca.**
+- **Existencias**: sólo incrementos, y sólo desde una escritura que además cree su movimiento.
+- **Miembros, invitaciones, plan, fecha de alta**: sólo `admin`. Un usuario no se cambia el plan.
+- **Importaciones**: crea el admin, cuenta el Bro, cierra el que la tiene asignada.
+- **Pedidos**: crea y edita el vendedor o el admin hasta `confirmado`; de ahí en adelante sólo el admin.
+- **Un `vendedor` no escribe existencias ni movimientos, y no lee ubicaciones, pallets, lotes,
+  conteos ni el equipo.** No es una pantalla que se le esconde: las reglas se lo niegan.
+
+Dos cosas aprendidas a los golpes en Bro° y que no hay que repetir:
+
+1. **Las reglas se prueban contra el código de la app, no contra las reglas.** Una prueba que
+   recorre las mismas rutas que nombran las reglas se da la razón a sí misma: las dos pueden
+   estar de acuerdo y ninguna mirar lo que el programa realmente escribe.
+2. **Las reglas cierran con candado todo lo que no nombran.** Una colección que la app usa y
+   las reglas no mencionan rechaza absolutamente todo, y eso se ve recién el día del cliente.
+
+---
+
+## 8. Orden de construcción
+
+Deliberadamente de abajo hacia arriba. Cada paso deja algo que anda y que se puede probar;
+ninguno obliga a volver sobre el anterior.
+
+| # | Qué | Por qué va acá |
+|---|---|---|
+| 1 | Empresa, miembros, login del admin, alta de Bro por QR | Sin saber quién sos, nada más tiene sentido |
+| 2 | Maestros: productos, ubicaciones, lotes, barcodes, con carga masiva y archivo modelo | Es el dato que todo lo demás nombra |
+| 3 | Existencias y movimientos, con el libro y los incrementos | El motor. Acá se prueba offline y dos Bros a la vez |
+| 4 | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
+| 5 | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
+| 6 | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
+| 7 | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
+| 8 | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
+| 9 | Estética por temas | Lo último, con todo funcionando |
+
+---
+
+## 9. Decisiones que todavía son tuyas
+
+1. ~~**¿La mercadería sale?**~~ **Resuelto el 2026-12-30: sí, con pedidos, en un módulo aparte
+   que se puede apagar y que se le puede dar a un vendedor.** Ver la sección 4 bis.
+2. ~~**¿El pedido lleva precios?**~~ **Resuelto el 2026-12-30: precio simple.** Un precio por
+   producto, el importe en la línea, congelado al confirmar, editable sólo por el admin, sin
+   listas ni descuentos ni facturación. Prendido con `config.modulos.precios`.
+3. **¿Cuántos pallets entran en un hueco, en el depósito que tenés en la cabeza?** El modelo
+   soporta cualquier número; la pregunta es cuál es el valor por defecto del archivo modelo.
+4. **¿La imagen del producto va a Firebase Storage?** Es la única parte de todo esto que te
+   cobra plata todos los meses por cliente. La alternativa barata es guardar una miniatura
+   chica adentro del propio documento.
+5. **¿Multi-depósito desde el día uno?** El modelo ya lo tiene (`depositoId` en todo), pero las
+   pantallas cambian bastante si hay que elegir depósito en cada una.
+6. **¿El conteo congela el alcance?** Mi recomendación es que sí, porque si no la diferencia la
+   paga el que contó bien.
+
+---
+
+### Valores por defecto con los que se arranca si no decís otra cosa
+
+Las cuatro que quedan no frenan nada y las cuatro se cambian después sin costo. Para no
+frenar el arranque, se construye con esto, y queda anotado acá para poder discutirlo:
+
+| decisión | valor con el que se arranca | por qué |
+|---|---|---|
+| Pallets por hueco | **1**, y el archivo modelo trae esa columna con 1 | Es el rack selectivo, que es el 90% de los depósitos uruguayos. El que tenga doble profundidad lo cambia en su planilla |
+| Imagen del producto | **miniatura chica adentro del documento**, Storage apagado | Es la única parte que te cobra plata todos los meses por cliente, y para reconocer una caja en la mano alcanza con una miniatura |
+| Multi-depósito | **el modelo lo lleva, las pantallas no lo muestran** | `depositoId` está en todo desde el día uno, pero el selector sólo aparece el día que haya un segundo depósito. Así no se paga hoy una complejidad que casi nadie usa |
+| Congelar el conteo | **sí** | Si no, el encargado cuenta 40, alguien saca 6 mientras tanto, y la diferencia la paga el que contó bien |
+
+---
+
+*Este documento se actualiza acá mismo. No hay copias en otra carpeta.*

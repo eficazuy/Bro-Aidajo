@@ -1,0 +1,11 @@
+# Nunca, bajo ninguna circunstancia, credenciales de FTP ni claves de servicio
+.env
+*.env
+ftp.json
+*-serviceaccount.json
+.vscode/
+.DS_Store
+node_modules/
+# Los archivos reales de cada cliente vendido se versionan a propósito:
+# la configuración web de Firebase no es secreta, viaja en el navegador igual.
+# Lo que no se versiona nunca es el acceso al FTP ni una clave de servidor.
