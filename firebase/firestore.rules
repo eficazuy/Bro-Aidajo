@@ -215,7 +215,16 @@ service cloud.firestore {
 
         match /lineas/{linea} {
           allow read: if soyDelDeposito(empresa);
-          allow write: if soyDelDeposito(empresa);
+          // Lo que el proveedor DIJO que mandaba lo anota el admin y no se
+          // toca: si el que cuenta pudiera corregir la cantidad esperada, una
+          // diferencia se tapa cambiando un numero en vez de reclamandola. El
+          // Bro escribe lo que conto, y nada mas.
+          allow create, delete: if soyAdmin(empresa);
+          allow update: if soyAdmin(empresa)
+            || (soyDelDeposito(empresa) && soloCambia([
+                 'cantidadContada', 'contadaPor', 'contadaEl',
+                 'diferencia', 'observacion', 'recontada', 'cerrada'
+               ]));
         }
       }
 

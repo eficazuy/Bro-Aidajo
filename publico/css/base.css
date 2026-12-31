@@ -288,6 +288,8 @@ p { margin: 0; }
   gap: 2px;
 }
 .cifra .dato { font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+/* Una cifra que pide que la mires: diferencias de un control, stock en cero. */
+.cifra .dato.cuidado { color: var(--acento); }
 .cifra .rotulo { color: var(--tinta-suave); font-size: 14px; }
 
 /* ---------------------------------------- un renglón que se puede tocar */

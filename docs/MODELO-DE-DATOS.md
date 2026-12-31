@@ -701,7 +701,7 @@ ninguno obliga a volver sobre el anterior.
 | 2 ✅ | Maestros: productos, ubicaciones, barcodes, con carga masiva y archivo modelo | Es el dato que todo lo demás nombra |
 | 3 ✅ | Existencias y movimientos, con el libro y los incrementos | El motor. Acá se prueba offline y dos Bros a la vez |
 | 4 ✅ | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
-| 5 | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
+| 5 ✅ | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
 | 6 | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
 | 7 | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
 | 8 | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
@@ -739,6 +739,41 @@ Dos cosas salieron distintas de como estaban escritas, y conviene que quede el p
    en la cola del teléfono ya está guardada. Si se esperara al servidor, el Bro sin señal se
    quedaría mirando el botón girar para siempre. Lo que el servidor rechace después se avisa
    arriba de todo, con el producto y el motivo: no puede quedar en silencio.
+
+### Lo que quedó andando del paso 5
+
+Anunciar una carga antes de que llegue el camión, subirle las líneas del remito como planilla,
+controlarla en el muelle línea por línea, cerrar el control con la diferencia firmada, e
+ingresarla al stock en un segundo acto que aprueba el admin. El control se baja en planilla para
+mandárselo al proveedor.
+
+Lo que salió de construirlo:
+
+1. **Cerrar el control no mueve un bulto de stock**, y hay una prueba que cuenta los movimientos
+   antes y después de cerrar para que nadie lo cambie por descuido. La mercadería entra cuando el
+   admin lo aprueba, y entra **lo que se contó**, no lo que decía el remito.
+
+2. **Una línea sin contar no es cero**, así que no se puede cerrar el control sin contarlas todas.
+   Dar por cero lo que nadie miró es la forma más rápida de convertir un olvido en un faltante.
+
+3. **Si el conteo no coincide, se cuenta de nuevo antes de aceptarlo**, y sin decirle cuánto
+   tendría que dar: si se lo decís, el segundo conteo no es un conteo, es copiar el número. La
+   línea queda marcada como recontada, así el que mira la diferencia sabe que se contó dos veces.
+
+4. **Lo que el proveedor dijo que mandaba lo escribe sólo el admin.** Las reglas le permiten al
+   Bro escribir lo que contó y nada más: si el que cuenta pudiera corregir la cantidad esperada,
+   una diferencia se tapa cambiando un número en vez de reclamándola.
+
+5. **El conteo a ciegas es disciplina de la app, no un candado**, y conviene decirlo de frente: la
+   pantalla no recibe la cantidad esperada mientras la línea no esté contada, pero el número está
+   en el documento y el teléfono puede leerlo. Esconderlo de verdad cuesta dos cosas que valen
+   más: que el teléfono compare solo, que es lo que le permite pedir el recuento, y que todo siga
+   andando sin señal. Lo que sí frena es que cada línea quede firmada por quien la contó.
+
+También quedó resuelto, y vale para todos los módulos: **un módulo apagado no existe.** No está
+en la navegación, no se llega escribiendo el hash en la dirección, y su archivo ni siquiera se
+descarga. Hay una prueba que levanta una copia del sitio con el módulo apagado y verifica las
+tres cosas, la última mirando los pedidos que hace el navegador.
 
 ### Lo que quedó andando del paso 4
 

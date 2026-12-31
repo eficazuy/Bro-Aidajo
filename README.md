@@ -34,13 +34,14 @@ Los pasos completos, y cómo se arma un cliente nuevo, están en
 
 ## Estado
 
-**Pasos 1 a 4 hechos:** empresa, miembros, login del admin, alta de un Bro por QR, el aviso de
+**Pasos 1 a 5 hechos:** empresa, miembros, login del admin, alta de un Bro por QR, el aviso de
 versión nueva, los maestros de productos y posiciones con carga masiva por planilla, y el motor
 de stock: existencias, el libro de movimientos, carga, traslado y ajuste con motivo, andando sin
 señal y con varios Bros a la vez, y los pallets: armar, ubicar, mover, desarmar, rearmar y la
-etiqueta con QR. El orden de los pasos que siguen está en la sección 8 de
-[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene es el control de cargas en el
-muelle.
+etiqueta con QR, y el control de cargas en el muelle, donde controlar no es ingresar. El orden de
+los pasos que siguen está en la sección 8 de
+[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene son los conteos de
+inventario.
 
 ## Verlo en tu computadora
 

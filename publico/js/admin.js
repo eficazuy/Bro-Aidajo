@@ -1,6 +1,6 @@
 // El tablero del admin. Es para la PC del que dirige la operación.
 
-import { operativa } from './nube.js';
+import { operativa, MODULOS } from './nube.js';
 import { alCambiarLaSesion, entrarConCorreo, pedirContraseniaNueva, quienSoy, salir } from './sesion.js';
 
 const pantalla = document.getElementById('pantalla');
@@ -72,14 +72,23 @@ function noEsTuPantalla() {
 // ----------------------------------------------------------------- el tablero
 // Las pantallas se cargan recién cuando se tocan: así el día que haya doce, la
 // primera sigue abriendo igual de rápido.
-const PANTALLAS = [
+const TODAS = [
   { id: 'equipo', nombre: 'Equipo', traer: () => import('./pantalla-equipo.js').then((m) => m.pintarEquipo) },
   { id: 'productos', nombre: 'Productos', traer: () => import('./pantalla-productos.js').then((m) => m.pintarProductos) },
   { id: 'ubicaciones', nombre: 'Posiciones', traer: () => import('./pantalla-ubicaciones.js').then((m) => m.pintarUbicaciones) },
   { id: 'stock', nombre: 'Lo que hay', traer: () => import('./pantalla-existencias.js').then((m) => m.pintarExistencias) },
   { id: 'pallets', nombre: 'Pallets', traer: () => import('./pantalla-pallets.js').then((m) => m.pintarPallets) },
+  { id: 'cargas', nombre: 'Cargas', traer: () => import('./pantalla-importaciones.js').then((m) => m.pintarImportaciones), modulo: 'importaciones' },
   { id: 'libro', nombre: 'El libro', traer: () => import('./pantalla-libro.js').then((m) => m.pintarLibro) }
 ];
+
+/**
+ * UN MÓDULO APAGADO NO EXISTE: no aparece en la navegación, no se puede llegar
+ * a su pantalla escribiendo el hash, y su archivo ni siquiera se descarga. Es
+ * la palanca con la que se arma cada clon, así que esconder el botón no
+ * alcanzaría: lo que no está prendido, no está.
+ */
+const PANTALLAS = TODAS.filter((p) => !p.modulo || MODULOS[p.modulo]);
 
 async function tablero() {
   pintar(`
