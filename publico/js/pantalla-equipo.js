@@ -38,7 +38,12 @@ export async function pintarEquipo(donde) {
 }
 
 async function dibujarGente(donde) {
-  const gente = (await listarMiembros()).filter((m) => m.rol === 'bro');
+  const todos = await listarMiembros();
+  const gente = todos.filter((m) => m.rol === 'bro');
+  // Los vendedores se muestran aparte y sin QR: entran con correo y
+  // contraseña por su propia pantalla, y la cuenta la da Sofisticado. Van acá
+  // igual para que el encargado sepa quién puede tomarle pedidos.
+  const vendedores = todos.filter((m) => m.rol === 'vendedor');
   const caja = donde.querySelector('#gente');
   if (!gente.length) {
     caja.innerHTML = vacio('Todavía no hay nadie en el equipo. El primero que sumes va a ser el Bro 1.');
@@ -55,7 +60,19 @@ async function dibujarGente(donde) {
       </span>
       ${m.activo ? `<button class="boton callado" data-qr="${esc(m.miembroId)}">Su QR</button>
       <button class="boton callado" data-baja="${esc(m.miembroId)}">Dar de baja</button>` : ''}
-    </div>`).join('');
+    </div>`).join('') + (vendedores.length ? `
+    <h2 style="margin:28px 0 14px;font-size:17px">Vendedores</h2>
+    <p class="al-margen" style="margin:-8px 0 14px">
+      Entran por su propia pantalla, con correo y contraseña. Ven sus clientes, sus pedidos y el
+      disponible; no ven posiciones, pallets ni inventarios.
+    </p>
+    ${vendedores.map((m) => `
+      <div class="renglon">
+        <span class="numero">V</span>
+        <span class="crece"><span class="nombre">${esc(m.nombre || '')}</span>
+          <div class="al-pie">${m.activo ? 'Activo' : 'Dado de baja. Lo que hizo queda.'}</div>
+        </span>
+      </div>`).join('')}` : '');
 
   caja.querySelectorAll('[data-qr]').forEach((b) => {
     b.onclick = () => verQR(gente.find((m) => m.miembroId === b.dataset.qr));

@@ -79,6 +79,21 @@ service cloud.firestore {
     function puedeDarAltas(empresa) {
       return soyAdmin(empresa) || (soyBro(empresa) && brosDanAltas(empresa));
     }
+    // --------------------------------------------------------- los pedidos
+    // El pedido es el único documento que un vendedor escribe, así que acá se
+    // concentra todo lo que lo mantiene afuera del depósito.
+    function elPedido(empresa, id) {
+      return get(/databases/$(base)/documents/empresas/$(empresa)/pedidos/$(id)).data;
+    }
+    function esMiPedido() {
+      return resource.data.creadoPor.uid == request.auth.uid;
+    }
+    // UN PEDIDO SE EDITA LIBREMENTE HASTA QUE ALGUIEN EMPIEZA A CAMINAR EL
+    // DEPÓSITO. Después de eso lo toca el encargado y queda firmado.
+    function todaviaNadieCamino(estado) {
+      return estado in ['borrador', 'confirmado'];
+    }
+
     function firmadoPorMi() {
       return request.resource.data.quien.uid == request.auth.uid;
     }
@@ -222,12 +237,6 @@ service cloud.firestore {
         allow delete: if false;
       }
 
-      match /clientes/{cliente} {
-        allow read: if soyDe(empresa);
-        allow create, update: if soyAdmin(empresa) || soyVendedor(empresa);
-        allow delete: if soyAdmin(empresa);
-      }
-
       // --------------------------------------------------- pallets y existencias
       match /pallets/{pallet} {
         allow read: if soyDelDeposito(empresa);
@@ -242,7 +251,19 @@ service cloud.firestore {
       // alguna vez la existencia y el libro no coinciden, manda el libro y la
       // existencia se recalcula. Por eso lo de abajo importa tanto.
       match /existencias/{existencia} {
-        allow read: if soyDelDeposito(empresa);
+        // EL VENDEDOR LAS LEE, Y HAY QUE DECIR POR QUÉ, porque parece
+        // contradecir que no ve el depósito. El disponible es cantidad menos
+        // reservado, y ES UN CÁLCULO QUE NO SE GUARDA: la única manera de que
+        // el vendedor sepa qué puede prometer es sumarlo él. La alternativa
+        // sería escribir un total por producto, y un total escrito es una
+        // segunda verdad que se desincroniza con el libro el primer día que se
+        // corta la señal en el medio de un movimiento.
+        //
+        // Lo que SÍ está cerrado con llave: no escribe una sola existencia ni
+        // un solo movimiento, y no lee el libro, los pallets ni los
+        // inventarios. Y su pantalla no le muestra una posición: le muestra el
+        // disponible, que es lo único que puede prometer.
+        allow read: if soyDelDeposito(empresa) || soyVendedor(empresa);
         allow write: if soyDelDeposito(empresa)
           && sePuedeTocar(empresa, request.resource.data.ubicacion);
       }
@@ -270,6 +291,65 @@ service cloud.firestore {
         allow create: if soyDelDeposito(empresa) && firmadoPorMi()
           && elMovimientoNoTocaNadaCongelado(empresa);
         allow update, delete: if false;
+      }
+
+      // --------------------------------------------------------- la salida
+      // Los clientes los carga la oficina. El vendedor los lee para poder
+      // pedir, y no los escribe: si pudiera, el mismo cliente termina cargado
+      // tres veces con tres códigos distintos.
+      match /clientes/{cliente} {
+        allow read: if soyDe(empresa);
+        allow create, update: if soyAdmin(empresa);
+        allow delete: if false; // dar de baja es un campo: hay pedidos viejos
+                               // que nombran a este cliente
+      }
+
+      match /pedidos/{pedido} {
+        // Un vendedor ve SUS pedidos y nada más. Para listarlos tiene que
+        // filtrar por los suyos, que es justamente lo que hace la app: una
+        // consulta que pida todos le rebota entera.
+        allow read: if soyDelDeposito(empresa)
+          || (soyVendedor(empresa) && esMiPedido());
+
+        allow create: if (soyAdmin(empresa) || soyVendedor(empresa))
+          && request.resource.data.creadoPor.uid == request.auth.uid
+          && request.resource.data.estado == 'borrador';
+
+        allow update: if soyAdmin(empresa)
+          // El vendedor edita el suyo mientras nadie caminó, y lo único que
+          // puede hacer con el estado es confirmarlo o cancelarlo. Mandarlo a
+          // preparación es decidir que alguien salga a caminar: eso es del
+          // depósito.
+          || (soyVendedor(empresa) && esMiPedido()
+              && todaviaNadieCamino(resource.data.estado)
+              && request.resource.data.estado in ['borrador', 'confirmado', 'cancelado']
+              && request.resource.data.creadoPor.uid == resource.data.creadoPor.uid)
+          // El Bro que preparó lo deja preparado, y eso es todo lo que toca
+          // del pedido: no cambia el cliente, ni la dirección, ni el importe.
+          || (soyBro(empresa)
+              && resource.data.estado == 'en preparación'
+              && request.resource.data.estado == 'preparado'
+              && soloCambia(['estado', 'preparadoPor', 'preparadoEl', 'completo', 'tocado']));
+
+        allow delete: if false; // un pedido no se borra: se cancela y queda
+
+        match /lineas/{linea} {
+          allow read: if soyDelDeposito(empresa)
+            || (soyVendedor(empresa) && elPedido(empresa, pedido).creadoPor.uid == request.auth.uid);
+
+          allow create, update: if soyAdmin(empresa)
+            || (soyVendedor(empresa)
+                && elPedido(empresa, pedido).creadoPor.uid == request.auth.uid
+                && todaviaNadieCamino(elPedido(empresa, pedido).estado))
+            // Lo que el Bro escribe de una línea es lo que sacó, y sólo
+            // mientras el pedido se está preparando. El precio, la cantidad
+            // pedida y el cliente no son asunto del piso.
+            || (soyBro(empresa)
+                && elPedido(empresa, pedido).estado == 'en preparación'
+                && soloCambia(['tomado', 'liberado', 'cantidadPreparada', 'faltante', 'motivoDelFaltante', 'tocado']));
+
+          allow delete: if soyAdmin(empresa);
+        }
       }
 
       // -------------------------------------------------------------- procesos
@@ -326,27 +406,8 @@ service cloud.firestore {
         }
       }
 
-      match /pedidos/{pedido} {
-        allow read: if soyDe(empresa);
-        allow create: if soyAdmin(empresa) || soyVendedor(empresa);
-        // Un pedido se edita libre hasta que alguien empieza a caminar el
-        // depósito. De 'en preparación' en adelante, el vendedor no lo toca.
-        allow update: if soyAdmin(empresa)
-          || soyBro(empresa)
-          || (soyVendedor(empresa) && resource.data.estado in ['borrador', 'confirmado']);
-        allow delete: if soyAdmin(empresa);
-
-        match /lineas/{linea} {
-          allow read: if soyDe(empresa);
-          allow write: if soyAdmin(empresa)
-            || soyBro(empresa)
-            || (soyVendedor(empresa)
-                && get(/databases/$(base)/documents/empresas/$(empresa)/pedidos/$(pedido)).data.estado in ['borrador', 'confirmado']);
-        }
-      }
-
       match /tareas/{tarea} {
-        allow read: if soyDe(empresa);
+        allow read: if soyDelDeposito(empresa);
         allow create, delete: if soyAdmin(empresa);
         // El Bro no manda tareas, pero sí cierra la suya: eso es el trabajo
         // hecho. Lo que no puede es darse permisos a sí mismo cambiándole a
@@ -364,7 +425,10 @@ service cloud.firestore {
         // pallet es el trabajo del piso y no puede depender de que haya alguien
         // en la oficina.
         allow write: if soyAdmin(empresa)
-          || (soyDelDeposito(empresa) && contador == 'pallets');
+          || (soyDelDeposito(empresa) && contador == 'pallets')
+          // El de los pedidos lo mueve también el vendedor: tomar un pedido es
+          // su trabajo y no puede depender de que la oficina esté abierta.
+          || (soyVendedor(empresa) && contador == 'pedidos');
       }
 
       match /avisos/{aviso} {

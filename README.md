@@ -45,9 +45,10 @@ inventarios se cuentan por zona, posición, producto, listado o ABC, a ciegas, c
 las diferencias y ajuste firmado que nunca es automático, y con la opción de frenar los
 movimientos en esas posiciones mientras se cuenta. Y el encargado manda tareas al celular del
 Bro, que **se cierran con el trabajo y no con un tilde**, sobre un tablero de hoy que se
-actualiza solo. El orden de los pasos que siguen está en la sección 8 de
-[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene es el módulo de pedidos con
-el perfil vendedor, y al final la estética por temas.
+actualiza solo. Y la mercadería sale: clientes, pedidos, reserva, preparación con FEFO y
+recorrido, despacho, y una pantalla aparte para el vendedor, que ve el disponible y nunca el
+total. El orden de los pasos que siguen está en la sección 8 de
+[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); lo que queda es la estética por temas.
 
 ## Verlo en tu computadora
 

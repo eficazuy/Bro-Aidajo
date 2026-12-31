@@ -96,7 +96,8 @@ const avisarTrabajo = (mov) => mirones.forEach((f) => { try { f(mov); } catch { 
  */
 export function registrarMovimiento({
   tipo, sku, cantidad, loteId = SIN_LOTE, desde = null, hacia = null,
-  presentacion = null, bultos = null, motivo = null, vencimiento = null, ref = null
+  presentacion = null, bultos = null, motivo = null, vencimiento = null, ref = null,
+  liberaReserva = false
 }) {
   const verbo = TIPOS[tipo];
   if (!verbo) throw new Error(`No existe el movimiento "${tipo}".`);
@@ -153,6 +154,27 @@ export function registrarMovimiento({
   };
   if (verbo.resta && desde) tocar(desde, -1);
   if (verbo.suma && hacia) tocar(hacia, +1);
+
+  // SACAR LO RESERVADO Y SOLTAR LA RESERVA ES UN SOLO ACTO. Si fueran dos
+  // escrituras, el teléfono que se queda sin señal entre una y la otra deja
+  // mercadería comprometida para un pedido que ya se la llevó, y el disponible
+  // miente hasta que alguien lo note a mano.
+  //
+  // Se recibe UNA LISTA, no un sí o un no, porque lo que se saca de una
+  // posición no siempre estaba reservado ahí: la plataforma sugirió sacar de
+  // dos lados y el Bro sacó todo de uno. Entonces lo que se suelta es la
+  // reserva de donde estaba, y el que llama dice de dónde.
+  for (const r of (Array.isArray(liberaReserva) ? liberaReserva : [])) {
+    if (!r?.cantidad) continue;
+    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llaveDeExistencia({ ...r, sku, loteId: r.loteId ?? loteId })), {
+      reservado: increment(-r.cantidad)
+    }, { merge: true });
+  }
+  if (liberaReserva === true && verbo.resta && desde) {
+    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llaveDeExistencia({ ...desde, sku, loteId })), {
+      reservado: increment(-c)
+    }, { merge: true });
+  }
 
   avisarTrabajo(movimiento);
 

@@ -70,7 +70,8 @@ const PANTALLAS = [
   { id: 'cosa', traer: () => import('./terminal-cosa.js').then((m) => m.pintarCosa) },
   { id: 'cargas', traer: () => import('./terminal-cargas.js').then((m) => m.pintarCargas), modulo: 'importaciones' },
   { id: 'conteos', traer: () => import('./terminal-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' },
-  { id: 'tareas', traer: () => import('./terminal-tareas.js').then((m) => m.pintarTareas), modulo: 'tareas' }
+  { id: 'tareas', traer: () => import('./terminal-tareas.js').then((m) => m.pintarTareas), modulo: 'tareas' },
+  { id: 'pedidos', traer: () => import('./terminal-pedidos.js').then((m) => m.pintarPedidos), modulo: 'pedidos' }
 ];
 
 let apagarLoAnterior = null;
@@ -131,6 +132,7 @@ function turno() {
       <div class="teclas">
         ${MODULOS.importaciones ? '<button class="tecla" data-ir="cargas"><strong>Cargas</strong><span>Controlar lo que llegó</span></button>' : ''}
         ${MODULOS.tareas ? '<button class="tecla" data-ir="tareas"><strong>Tareas</strong><span>Lo que hay para hacer</span></button>' : ''}
+        ${MODULOS.pedidos ? '<button class="tecla" data-ir="pedidos"><strong>Pedidos</strong><span>Preparar lo que sale</span></button>' : ''}
         ${MODULOS.conteos ? '<button class="tecla" data-ir="conteos"><strong>Inventario</strong><span>Contar lo que hay</span></button>' : ''}
         <button class="tecla" data-ir="escanear"><strong>Pallets</strong><span>Escaneá la etiqueta del pallet</span></button>
       </div>

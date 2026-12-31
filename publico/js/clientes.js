@@ -1,0 +1,102 @@
+// El maestro de clientes: a quién se le vende.
+//
+// Es chico y vive sólo si el módulo de pedidos está prendido. Lo único que
+// tiene de particular, y que casi todos los sistemas chicos se olvidan:
+// UN CLIENTE ENTREGA EN MÁS DE UN LADO. La casa central, la sucursal, el
+// depósito, la obra. Si el cliente tiene una sola dirección, el día que pida
+// "mandámelo a la otra sucursal" alguien lo escribe en el campo de
+// observaciones y el camión termina donde no era.
+
+import {
+  db, EMPRESA,
+  doc, getDoc, setDoc, updateDoc, collection, getDocs, query, orderBy, serverTimestamp
+} from './nube.js';
+
+const cuales = () => collection(db, 'empresas', EMPRESA.id, 'clientes');
+const cual = (id) => doc(db, 'empresas', EMPRESA.id, 'clientes', id);
+
+/** El id lo pone el cliente, como el SKU: así su propio código entra tal cual. */
+export const limpiarId = (t) => String(t || '').trim().toUpperCase().replace(/\s+/g, '-');
+
+export function revisarCliente(c) {
+  const id = limpiarId(c.clienteId);
+  if (!id) throw new Error('Falta el código del cliente.');
+  if (!String(c.nombre || '').trim()) throw new Error('Falta el nombre.');
+  if (!(c.direcciones || []).length) {
+    throw new Error('Falta la dirección de entrega. Un cliente sin dirección es un pedido que después nadie sabe a dónde mandar.');
+  }
+  return id;
+}
+
+export async function guardarCliente(c, { esAlta }) {
+  const id = revisarCliente(c);
+  const ref = cual(id);
+  const ya = await getDoc(ref);
+  if (esAlta && ya.exists()) throw new Error(`Ya hay un cliente con el código ${id}: "${ya.data().nombre}".`);
+  if (!esAlta && !ya.exists()) throw new Error(`No existe ningún cliente con el código ${id}.`);
+
+  const datos = {
+    clienteId: id,
+    nombre: String(c.nombre).trim(),
+    rut: String(c.rut || '').trim() || null,
+    direcciones: (c.direcciones || []).map((d) => String(d).trim()).filter(Boolean),
+    contacto: {
+      nombre: String(c.contacto?.nombre || '').trim() || null,
+      telefono: String(c.contacto?.telefono || '').trim() || null,
+      mail: String(c.contacto?.mail || '').trim() || null
+    },
+    vendedorUid: c.vendedorUid || null,
+    // El dato que evita el camión que llega y no lo reciben.
+    condiciones: {
+      diasEntrega: String(c.condiciones?.diasEntrega || '').trim() || null,
+      horarioRecepcion: String(c.condiciones?.horarioRecepcion || '').trim() || null,
+      observacion: String(c.condiciones?.observacion || '').trim() || null
+    },
+    activo: c.activo !== false,
+    tocado: serverTimestamp()
+  };
+  if (esAlta) datos.creado = serverTimestamp();
+  await setDoc(ref, datos, { merge: !esAlta });
+  return datos;
+}
+
+export async function listarClientes() {
+  const r = await getDocs(query(cuales(), orderBy('nombre')));
+  return r.docs.map((d) => ({ ...d.data(), clienteId: d.id }));
+}
+
+export async function traerCliente(id) {
+  const d = await getDoc(cual(limpiarId(id)));
+  return d.exists() ? { ...d.data(), clienteId: d.id } : null;
+}
+
+/** Dar de baja no borra: hay pedidos viejos que lo nombran. */
+export async function darDeBajaCliente(id) {
+  await updateDoc(cual(id), { activo: false, tocado: serverTimestamp() });
+}
+
+// ------------------------------------------------------------- por planilla
+export const COLUMNAS_DE_CLIENTES = [
+  { campo: 'clienteId', dice: 'Código', pistas: ['codigo', 'cliente', 'id', 'cuenta'] },
+  { campo: 'nombre', dice: 'Nombre', pistas: ['nombre', 'razon', 'razón', 'cliente'] },
+  { campo: 'rut', dice: 'RUT', pistas: ['rut', 'ruc', 'cuit', 'documento'] },
+  { campo: 'direcciones', dice: 'Direcciones', pistas: ['direccion', 'dirección', 'entrega', 'domicilio'] },
+  { campo: 'telefono', dice: 'Teléfono', pistas: ['telefono', 'teléfono', 'celular', 'contacto'] },
+  { campo: 'mail', dice: 'Correo', pistas: ['mail', 'correo', 'email'] },
+  { campo: 'diasEntrega', dice: 'Días de entrega', pistas: ['dias', 'días', 'reparto'] },
+  { campo: 'horarioRecepcion', dice: 'Horario', pistas: ['horario', 'hora', 'recepcion', 'recepción'] }
+];
+
+/** Varias direcciones en una celda, separadas por barra: "Casa central | Sucursal Norte". */
+export const partirDirecciones = (t) => String(t || '').split('|').map((x) => x.trim()).filter(Boolean);
+
+export function filaAcliente(f) {
+  return {
+    clienteId: f.clienteId,
+    nombre: f.nombre,
+    rut: f.rut,
+    direcciones: partirDirecciones(f.direcciones),
+    contacto: { nombre: null, telefono: f.telefono, mail: f.mail },
+    condiciones: { diasEntrega: f.diasEntrega, horarioRecepcion: f.horarioRecepcion, observacion: null }
+  };
+}

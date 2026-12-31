@@ -777,11 +777,47 @@ ninguno obliga a volver sobre el anterior.
 | 5 bis ✅ | El terminal del Bro: cámara, buscador central, pallets y cargas | El celular del depósito |
 | 6 ✅ | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
 | 7 ✅ | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
-| 8 | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
+| 8 ✅ | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
 | 9 | Estética por temas | Lo último, con todo funcionando |
 
 Los lotes salieron del paso 2 porque son un módulo apagado de fábrica: entran con el paso 3,
 donde la existencia los necesita, y sólo si el cliente los prendió.
+
+### Lo que quedó andando del paso 8: los pedidos y el vendedor
+
+Clientes con sus direcciones y sus condiciones de entrega, pedidos con los cinco estados,
+reserva al pasar a preparación, recorrido armado por FEFO + pallet entero + secuencia, el Bro
+preparando desde el celular, el despacho, y la pantalla del vendedor, que es un archivo aparte
+(`vendedor.html`). El módulo viene apagado de fábrica.
+
+**Cuatro cosas salieron de construirlo, y tres son correcciones a lo que este documento decía:**
+
+1. **EL VENDEDOR SÍ LEE LAS EXISTENCIAS, y hay que decir por qué.** Acá estaba escrito que no ve
+   el depósito, y la primera corrida del banco lo dejó sin poder ni abrir su pantalla. El
+   disponible es `cantidad − reservado` y **es un cálculo que no se guarda**: la única manera de
+   que el vendedor sepa qué puede prometer es sumarlo él. La alternativa era escribir un total
+   por producto, y un total escrito es una segunda verdad que se desincroniza con el libro el
+   primer día que se corta la señal en el medio de un movimiento. Lo que sí está cerrado con
+   llave: no escribe una sola existencia ni un solo movimiento, y no lee el libro, los pallets,
+   los inventarios ni las tareas. Y su pantalla no le muestra una sola posición.
+
+2. **SOLTAR LA RESERVA NO ES RESTAR LO QUE SE SACÓ.** Lo encontró el banco: la plataforma sugirió
+   sacar de dos posiciones y el Bro sacó todo de una, porque la otra estaba atrás de un pallet.
+   Restar a ciegas dejó la reserva **en negativo**, y una reserva negativa infla el disponible:
+   el vendedor termina prometiendo mercadería que no está. Ahora se suelta la reserva **de donde
+   estaba**: primero la de la posición de la que sacó y el resto se descuenta de las otras que
+   este pedido tenía reservadas, en el orden del recorrido. Cada línea lleva un mapa `liberado`
+   para que terminar la preparación no vuelva a soltar lo mismo dos veces.
+
+3. **LO PREPARADO SE MUEVE A LA ZONA DE SALIDA, y de ahí no se sugiere nada.** Acá decía que el
+   stock se resta recién al despachar, pero físicamente el Bro saca la mercadería del rack y la
+   deja en el muelle: son dos movimientos (`picking` y después `despacho`), y el libro los tiene
+   que ver los dos. Lo que está en una posición de tipo `muelle` no se le sugiere a ningún otro
+   pedido, porque ya es de alguien.
+
+4. **EL PEDIDO ELIGE UNA DIRECCIÓN DE LAS DEL CLIENTE**, y no se escribe a mano. Un cliente
+   entrega en más de un lado; si la dirección fuera texto libre, el día que pidan "mandámelo a la
+   otra sucursal" alguien lo escribe en observaciones y el camión termina donde no era.
 
 ### Lo que quedó andando del paso 7: las tareas y el tablero
 

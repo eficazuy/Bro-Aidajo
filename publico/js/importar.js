@@ -50,6 +50,18 @@ const COLUMNAS_UBICACION = [
   { campo: 'estado', rotulo: 'Estado', palabras: ['estado'] }
 ];
 
+const COLUMNAS_CLIENTE = [
+  { campo: 'clienteId', rotulo: 'Código del cliente', palabras: ['codigo', 'cliente', 'cuenta', 'id'] },
+  { campo: 'nombre', rotulo: 'Nombre', palabras: ['nombre', 'razon', 'razón'] },
+  { campo: 'rut', rotulo: 'RUT', palabras: ['rut', 'ruc', 'cuit', 'documento'] },
+  { campo: 'direcciones', rotulo: 'Direcciones de entrega', palabras: ['direccion', 'direcciones', 'entrega', 'domicilio'] },
+  { campo: 'telefono', rotulo: 'Teléfono', palabras: ['telefono', 'teléfono', 'celular'] },
+  { campo: 'mail', rotulo: 'Correo', palabras: ['mail', 'correo', 'email'] },
+  { campo: 'diasEntrega', rotulo: 'Días de entrega', palabras: ['dias', 'días', 'reparto'] },
+  { campo: 'horarioRecepcion', rotulo: 'Horario de recepción', palabras: ['horario', 'hora', 'recepcion', 'recepción'] },
+  { campo: 'observacion', rotulo: 'Observación', palabras: ['observacion', 'observación', 'nota'] }
+];
+
 const siNo = (t) => /^(si|sí|s|yes|y|1|true|x|verdadero)$/i.test(String(t || '').trim());
 
 // ------------------------------------------------------- los archivos modelo
@@ -76,14 +88,27 @@ export function modeloDeUbicaciones() {
   return armarCSV(enc, ejemplo);
 }
 
+export function modeloDeClientes() {
+  const enc = ['codigo', 'nombre', 'rut', 'direcciones', 'telefono', 'mail', 'dias_entrega', 'horario_recepcion', 'observacion'];
+  const ejemplo = [
+    // Las direcciones van en una sola celda separadas por barra: UN CLIENTE
+    // ENTREGA EN MÁS DE UN LADO, y esa es la columna que todos se olvidan.
+    { codigo: 'SUPER-01', nombre: 'Supermercados del Centro', rut: '210123450011', direcciones: 'Casa central, Av. Italia 1234 | Sucursal Norte, Camino Maldonado 5500', telefono: '099 123 456', mail: 'compras@delcentro.uy', dias_entrega: 'Lunes y jueves', horario_recepcion: '7 a 11', observacion: 'Entregar por el fondo' },
+    { codigo: 'ALM-RIVERA', nombre: 'Almacén Rivera', rut: '', direcciones: 'Rivera 2890', telefono: '2 487 1122', mail: '', dias_entrega: '', horario_recepcion: '', observacion: '' }
+  ];
+  return armarCSV(enc, ejemplo);
+}
+
 // ------------------------------------------------------------------- mirar
 /** Lee la planilla y dice qué entendió, SIN tocar nada. Lo que no se entiende se dice antes. */
 export function mirarPlanilla(texto, cual) {
   const filas = leerCSV(texto);
   if (filas.length < 2) throw new Error('La planilla no tiene filas debajo del encabezado.');
-  const columnas = cual === 'productos' ? COLUMNAS_PRODUCTO : COLUMNAS_UBICACION;
+  const columnas = cual === 'productos' ? COLUMNAS_PRODUCTO
+    : cual === 'clientes' ? COLUMNAS_CLIENTE : COLUMNAS_UBICACION;
   const mapa = adivinarColumnas(filas[0], columnas);
-  const obligatorias = cual === 'productos' ? ['sku', 'descripcion'] : ['codigo'];
+  const obligatorias = cual === 'productos' ? ['sku', 'descripcion']
+    : cual === 'clientes' ? ['clienteId', 'nombre', 'direcciones'] : ['codigo'];
   const faltan = obligatorias.filter((c) => !(c in mapa));
   return {
     encabezados: filas[0],
@@ -227,6 +252,44 @@ export async function exportarUbicaciones() {
     peso_max: u.pesoMax ?? '',
     altura_max: u.alturaMax ?? '',
     estado: u.estado
+  }));
+  return armarCSV(enc, filas);
+}
+
+// ------------------------------------------------------------- los clientes
+export async function importarClientes(filas) {
+  const { guardarCliente, listarClientes, filaAcliente, limpiarId } = await import('./clientes.js');
+  const resultado = { creados: 0, actualizados: 0, rechazadas: [] };
+  const existentes = new Set((await listarClientes()).map((c) => c.clienteId));
+
+  for (const [i, f] of filas.entries()) {
+    const id = limpiarId(f.clienteId);
+    try {
+      if (!id) throw new Error('la fila no trae código de cliente');
+      const esAlta = !existentes.has(id);
+      await guardarCliente(filaAcliente({ ...f, clienteId: id }), { esAlta });
+      if (esAlta) { resultado.creados++; existentes.add(id); } else resultado.actualizados++;
+    } catch (e) {
+      resultado.rechazadas.push({ fila: i + 2, que: id || '(sin código)', porque: e.message });
+    }
+  }
+  return resultado;
+}
+
+export async function exportarClientes() {
+  const { listarClientes } = await import('./clientes.js');
+  const clientes = await listarClientes();
+  const enc = ['codigo', 'nombre', 'rut', 'direcciones', 'telefono', 'mail', 'dias_entrega', 'horario_recepcion', 'observacion'];
+  const filas = clientes.map((c) => ({
+    codigo: c.clienteId,
+    nombre: c.nombre ?? '',
+    rut: c.rut ?? '',
+    direcciones: (c.direcciones || []).join(' | '),
+    telefono: c.contacto?.telefono ?? '',
+    mail: c.contacto?.mail ?? '',
+    dias_entrega: c.condiciones?.diasEntrega ?? '',
+    horario_recepcion: c.condiciones?.horarioRecepcion ?? '',
+    observacion: c.condiciones?.observacion ?? ''
   }));
   return armarCSV(enc, filas);
 }

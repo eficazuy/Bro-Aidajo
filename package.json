@@ -5,7 +5,7 @@
   "description": "Herramientas de desarrollo. NADA de esto se sube por FTP: lo que se sube es publico/.",
   "scripts": {
     "emulador": "cd firebase && firebase emulators:start --project de-prueba --only firestore,auth",
-    "probar": "node pruebas/probar-qr.js && node pruebas/probar-paso-1.js && node pruebas/probar-paso-2.js && node pruebas/probar-paso-3.js && node pruebas/probar-paso-4.js && node pruebas/probar-paso-5.js && node pruebas/probar-terminal.js && node pruebas/probar-conteos.js && node pruebas/probar-tareas.js",
+    "probar": "node pruebas/probar-qr.js && node pruebas/probar-paso-1.js && node pruebas/probar-paso-2.js && node pruebas/probar-paso-3.js && node pruebas/probar-paso-4.js && node pruebas/probar-paso-5.js && node pruebas/probar-terminal.js && node pruebas/probar-conteos.js && node pruebas/probar-tareas.js && node pruebas/probar-pedidos.js",
     "probar-qr": "node pruebas/probar-qr.js",
     "probar-paso-1": "node pruebas/probar-paso-1.js",
     "probar-paso-2": "node pruebas/probar-paso-2.js",
@@ -14,7 +14,8 @@
     "probar-paso-5": "node pruebas/probar-paso-5.js",
     "probar-terminal": "node pruebas/probar-terminal.js",
     "probar-conteos": "node pruebas/probar-conteos.js",
-    "probar-tareas": "node pruebas/probar-tareas.js"
+    "probar-tareas": "node pruebas/probar-tareas.js",
+    "probar-pedidos": "node pruebas/probar-pedidos.js"
   },
   "devDependencies": {
     "firebase-tools": "13.35.1",
