@@ -106,6 +106,25 @@ export {
 /** Varias escrituras que entran o no entran juntas. Se llama lote para no mezclarlo con el lote de mercadería. */
 export const writeLote = (base) => writeBatch(base);
 
+/**
+ * La configuración de la empresa (los interruptores que decide el admin).
+ *
+ * Se lee una vez y queda en memoria: la miran varias pantallas y no cambia
+ * en medio de un turno. Si no se pudo leer, se devuelve vacía y cada pantalla
+ * decide; ninguna debe ofrecer un botón que después las reglas van a rechazar.
+ */
+let laConfig = null;
+export async function configDeLaEmpresa() {
+  if (laConfig) return laConfig;
+  try {
+    const d = await getDoc(doc(db, 'empresas', EMPRESA.id));
+    laConfig = (d.exists() && d.data().config) || {};
+  } catch {
+    laConfig = {};
+  }
+  return laConfig;
+}
+
 /** Atajos a los caminos, para no escribirlos a mano en cada pantalla. */
 export const camino = {
   usuario: (uid) => doc(db, 'usuarios', uid),

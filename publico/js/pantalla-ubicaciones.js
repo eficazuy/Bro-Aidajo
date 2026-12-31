@@ -4,6 +4,8 @@ import { listarUbicaciones, guardarUbicacion, hayLugar, TIPOS_DE_LUGAR } from '.
 import { modeloDeUbicaciones, mirarPlanilla, importarUbicaciones, exportarUbicaciones } from './importar.js';
 import { bajarCSV } from './planilla.js';
 import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { dibujar as dibujarQR } from './qr.js';
+import { direccionDeUbicacion } from './buscar.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
 
 let todas = [];
@@ -119,7 +121,10 @@ function editar(u, donde) {
     <label class="interruptor"><input type="checkbox" id="bloqueada" ${u?.estado === 'bloqueada' ? 'checked' : ''}><span>Bloqueada: no recibe mercadería</span></label>
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Guardar posición</button>
+    ${esAlta ? '' : '<button id="etiqueta" class="boton callado ancho" style="margin-top:10px">Ver la etiqueta</button>'}
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  tapa.querySelector('#etiqueta')?.addEventListener('click', () => verEtiqueta(u));
 
   const v = (id) => tapa.querySelector(`#${id}`)?.value?.trim() ?? '';
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
@@ -146,4 +151,27 @@ function editar(u, donde) {
       b.disabled = false;
     }
   };
+}
+
+// ------------------------------------------------------- la etiqueta del hueco
+/**
+ * La etiqueta que se pega en el rack. El código va grande arriba de todo
+ * porque a tres metros de altura el QR no se escanea: se lee el código. El QR
+ * es para cuando el Bro está parado al lado, que es cuando lo va a usar.
+ */
+function verEtiqueta(u) {
+  const tapa = hoja(`
+    <div class="qr-hoja etiqueta">
+      <h2 style="font-size:40px;letter-spacing:-.03em">${esc(u.codigo)}</h2>
+      <div class="qr-marco"><canvas id="lienzo"></canvas></div>
+      <p class="al-margen" style="margin-top:14px">${esc([u.zona, u.tipo].filter(Boolean).join(' · '))}</p>
+    </div>
+    <button id="imprimir" class="boton ancho" style="margin-top:22px">Imprimirla</button>
+    <button id="cerrar-etiqueta" class="boton callado ancho" style="margin-top:10px">Cerrar</button>`);
+  dibujarQR(tapa.querySelector('#lienzo'), direccionDeUbicacion(u.codigo), { escala: 7, margen: 4 });
+  tapa.querySelector('#imprimir').onclick = () => print();
+  // Id propio: la etiqueta se abre ARRIBA de otra hoja que también tiene un
+  // "Cerrar", y dos botones con el mismo nombre es un botón que no se sabe
+  // cuál cierra.
+  tapa.querySelector('#cerrar-etiqueta').onclick = () => tapa.remove();
 }

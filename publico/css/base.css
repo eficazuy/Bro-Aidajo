@@ -409,3 +409,111 @@ select, input[type='date'] {
   .qr-marco { background: #fff !important; border: 0 !important; }
   .boton { display: none !important; }
 }
+
+/* =======================================================================
+   EL TERMINAL DEL BRO
+   Un celular, de parado, con guantes y a veces con sol de frente. Todo lo
+   que hay acá abajo sale de eso: nada de 44 px de alto, nada de letra de
+   15, y la acción principal siempre a la altura del pulgar.
+   ======================================================================= */
+
+.barra-bro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+  border-bottom: 1px solid var(--borde);
+  background: var(--superficie);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.barra-bro .crece { flex: 1; min-width: 0; display: grid; }
+.barra-bro strong { font-size: 19px; font-weight: 700; line-height: 1.2; }
+.barra-bro .al-pie { color: var(--tinta-suave); font-size: 14px; }
+.barra-bro i { font-style: normal; color: var(--acento); }
+
+.pagina-bro { padding: 20px 18px calc(28px + env(safe-area-inset-bottom)); }
+
+/* El botón que se toca cien veces por turno. */
+.boton.gigante {
+  width: 100%;
+  min-height: 132px;
+  font-size: 26px;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 28px;
+}
+.boton.chico { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.boton.chico.encendido { background: var(--acento); color: var(--sobre-acento); border-color: transparent; }
+
+.icono-camara {
+  width: 42px; height: 32px;
+  border: 3px solid currentColor;
+  border-radius: 10px;
+  position: relative;
+}
+.icono-camara::before {
+  content: ''; position: absolute; inset: 7px;
+  border: 3px solid currentColor; border-radius: 50%;
+}
+.icono-camara::after {
+  content: ''; position: absolute; top: -9px; left: 10px;
+  width: 16px; height: 6px;
+  background: currentColor; border-radius: 3px 3px 0 0;
+}
+
+.buscador.grande input { font-size: 19px; padding: 18px 20px; }
+
+.teclas { display: grid; gap: 12px; margin-top: 22px; }
+.tecla {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 20px;
+  padding: 20px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.tecla strong { font-size: 21px; font-weight: 700; }
+.tecla span { color: var(--tinta-suave); font-size: 15px; }
+
+/* ------------------------------------------------------------- el visor */
+.visor {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 58vh;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--borde);
+}
+.visor video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* La mira no adorna: le dice al Bro dónde poner la etiqueta para que entre
+   entera en el cuadro, que es la mitad de los escaneos que no salen. */
+.mira {
+  position: absolute;
+  inset: 18% 14%;
+  border: 3px solid var(--acento);
+  border-radius: 18px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.38);
+}
+
+/* En un celular la hoja no flota: ocupa la pantalla, que es lo único que hay. */
+@media (max-width: 560px) {
+  .centro { padding: 0; align-items: stretch; }
+  .hoja {
+    border-radius: 0;
+    min-height: 100%;
+    width: 100%;
+    max-width: none;
+    padding: calc(22px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom));
+  }
+  .renglon { padding: 16px; gap: 14px; }
+  .numero { min-width: 52px; height: 52px; }
+}

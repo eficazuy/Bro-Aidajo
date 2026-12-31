@@ -194,7 +194,7 @@ try {
     `la etiqueta no lleva al terminal con ese pallet: dice "${dice}"`);
   afirmar(!!dice && dice.startsWith('http'),
     'la dirección de la etiqueta es relativa: la cámara del celular no la va a poder abrir');
-  await pc.click('#cerrar');
+  await pc.click('#cerrar-etiqueta');
 
   // ----------------------------------------------------- 3. subirle mercadería
   const subir = async (sku, cuantos, pres = null, desde = '') => {

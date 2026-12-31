@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
 // suben por FTP los archivos cambiados. Nada más.
-const VERSION = '2.0.0';
+const VERSION = '2.1.0';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 
@@ -19,8 +19,18 @@ const LO_BASICO = [
   'js/equipo.js',
   'js/admin.js',
   'js/terminal.js',
+  'js/terminal-escanear.js',
+  'js/terminal-cosa.js',
   'js/version.js',
   'js/qr.js',
+  // El lector de QR va en lo básico: el Bro escanea justo donde no hay señal.
+  'js/camara.js',
+  'js/buscar.js',
+  'js/maestros.js',
+  'js/stock.js',
+  'js/pallets.js',
+  'js/ui.js',
+  'js/vendor/jsqr.js',
   'js/vendor/firebase-app.js',
   'js/vendor/firebase-auth.js',
   'js/vendor/firebase-firestore.js'

@@ -34,6 +34,18 @@ El emulador los inventa al vuelo, así que una consulta sin índice **pasa todas
 falla recién en el depósito del cliente**. Cada consulta nueva de ésas se agrega a
 `firebase/firestore.indexes.json` en el mismo cambio, y el banco de pruebas verifica que estén.
 
+## 8. La cámara se prueba con una cámara
+
+Chromium sabe tomar un archivo de video y pasárselo a la página como si fuera la cámara del
+celular. Así que la prueba del terminal imprime la etiqueta de una posición desde el tablero,
+la saca en PNG, la convierte en video con ffmpeg y abre el terminal con **esa** cámara
+enchufada. El lector se prueba leyendo.
+
+Si en vez de eso la prueba le pasara el texto del QR por la puerta de atrás, estaría
+verificando que una función devuelve lo que le damos. Esta prueba ya encontró, la primera vez
+que corrió, dos cosas que ninguna lectura del código había mostrado: que un Bro recién dado de
+alta no podía mover nada, y que la cámara quedaba prendida al salir de la pantalla.
+
 ---
 
 ## Lo que no se negocia en el producto
@@ -47,6 +59,10 @@ falla recién en el depósito del cliente**. Cada consulta nueva de ésas se agr
   decir que el reparto de roles no era seguridad. Acá sí lo es, y hay pruebas que lo verifican
   entrando por fuera de la app, con el token de un Bro.
 - **El stock no se escribe, se deriva**, y el libro es append-only: ni el admin puede tocarlo.
+- **Una pantalla que no pudo abrir lo dice.** Nada de dejar un "Un segundo…" para siempre:
+  alguien parado en un pasillo sin señal no sabe si esperar o si se colgó.
+- **La cámara se apaga al salir.** Una que queda prendida se come la batería del turno, y en el
+  pasillo no hay dónde enchufar.
 
 ## Estética
 Se define al final, con todo funcionando. Mientras tanto la plataforma se construye **elegante,

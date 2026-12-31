@@ -152,14 +152,17 @@ try {
   const celular = await navegador.newPage();
   celular.on('pageerror', (e) => errores.push(String(e)));
   await celular.goto(`${direccion}&emulador=1`);
-  await celular.waitForSelector('text=Hola, Marcelo', { timeout: 25000 });
-  afirmar(/Bro 1/.test(await celular.textContent('#pantalla')), 'el Bro tiene que ver su número');
+  await celular.waitForSelector('#escanear', { timeout: 25000 });
+  const barra = await celular.textContent('.barra-bro');
+  afirmar(barra.includes('Marcelo'), 'el Bro entra y no ve su nombre');
+  afirmar(barra.includes('1'), 'el Bro tiene que ver su número');
   afirmar(!celular.url().includes('q='), 'el código tiene que salir de la dirección, para que no quede en el historial ni se comparta sin querer');
 
   // Vuelve a abrir sin el código: ya está enganchado en este celular.
   await celular.goto(`${SITIO}/terminal.html?emulador=1`);
-  await celular.waitForSelector('text=Hola, Marcelo', { timeout: 25000 });
-  afirmar(true, 'el Bro vuelve a entrar sin escanear de nuevo');
+  await celular.waitForSelector('#escanear', { timeout: 25000 });
+  afirmar((await celular.textContent('.barra-bro')).includes('Marcelo'),
+    'el Bro vuelve a abrir el terminal y no lo reconoce: tendría que entrar sin escanear de nuevo');
 
   // ------------------------------- 4. el segundo Bro es el 2, y el tercero el 3
   await pc.fill('#nombre', 'Diego');
@@ -191,7 +194,7 @@ try {
   // con el QR del Bro 2, y después prueba de entrar a la PC.
   const broEnLaPC = await navegador.newPage();
   await broEnLaPC.goto(`${SITIO}/terminal.html?q=${codigoDelBro2}&emulador=1`);
-  await broEnLaPC.waitForSelector('text=Hola, Diego', { timeout: 25000 });
+  await broEnLaPC.waitForSelector('#escanear', { timeout: 25000 });
   await broEnLaPC.goto(`${SITIO}/index.html?emulador=1`);
   await broEnLaPC.waitForSelector('text=la del encargado', { timeout: 25000 });
   afirmar(true, 'un Bro no puede ver el tablero del admin');

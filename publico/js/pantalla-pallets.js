@@ -359,8 +359,11 @@ function verEtiqueta(p) {
       <p class="al-margen" style="margin-top:14px">${esc(p.ubicacion || 'sin ubicar')}</p>
     </div>
     <button id="imprimir" class="boton ancho" style="margin-top:22px">Imprimirla</button>
-    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cerrar</button>`);
+    <button id="cerrar-etiqueta" class="boton callado ancho" style="margin-top:10px">Cerrar</button>`);
   dibujarQR(tapa.querySelector('#lienzo'), direccionDePallet(p.palletId), { escala: 7, margen: 4 });
-  tapa.querySelector('#cerrar').onclick = () => tapa.remove();
+  // Id propio: la etiqueta se abre ARRIBA de la hoja del pallet, que también
+  // tiene un "Cerrar", y dos botones con el mismo nombre es un botón que no se
+  // sabe cuál cierra.
+  tapa.querySelector('#cerrar-etiqueta').onclick = () => tapa.remove();
   tapa.querySelector('#imprimir').onclick = () => window.print();
 }

@@ -702,6 +702,7 @@ ninguno obliga a volver sobre el anterior.
 | 3 ✅ | Existencias y movimientos, con el libro y los incrementos | El motor. Acá se prueba offline y dos Bros a la vez |
 | 4 ✅ | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
 | 5 ✅ | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
+| 5 bis ✅ | El terminal del Bro: cámara, buscador central, pallets y cargas | El celular del depósito |
 | 6 | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
 | 7 | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
 | 8 | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
@@ -739,6 +740,45 @@ Dos cosas salieron distintas de como estaban escritas, y conviene que quede el p
    en la cola del teléfono ya está guardada. Si se esperara al servidor, el Bro sin señal se
    quedaría mirando el botón girar para siempre. Lo que el servidor rechace después se avisa
    arriba de todo, con el producto y el motivo: no puede quedar en silencio.
+
+### Lo que quedó andando del terminal del Bro
+
+El celular: escanear, buscar, abrir una posición y cargarle o sacarle mercadería, armar y
+manejar pallets, y controlar las cargas del muelle. Todo lo que ya existía, pero del lado del
+que camina el depósito.
+
+1. **La cámara es la puerta.** No se le pide al Bro que elija primero qué va a buscar: apunta a
+   lo que tenga adelante y la plataforma contesta qué es. Por eso el buscador es uno solo y
+   resuelve lo que venga: una etiqueta nuestra, un código de barras, un SKU, un pedazo de
+   nombre. En el depósito no se sabe de antemano qué se tiene en la mano.
+
+2. **Dos lectores, porque son dos cosas distintas.** Los QR los lee jsQR, que viaja con la app,
+   porque son los que imprime la plataforma y tienen que leerse siempre, en cualquier celular y
+   sin señal. Los códigos de barras de producto los lee el navegador con `BarcodeDetector`, que
+   está en el Chrome de Android, que es el celular que usa un Bro; donde no esté, el código se
+   escribe o se dispara con una pistola, que tipea igual que un teclado. No se trae una segunda
+   librería de 300 kB para un caso que el celular del depósito ya resuelve.
+
+3. **El orden en que el buscador prueba no es caprichoso**, y cambió por una prueba: primero la
+   etiqueta nuestra, después el SKU o el código de posición exactos —que se contestan con lo que
+   ya está en el teléfono, sin pedirle nada a la red—, después el código de barras, y recién al
+   final por parecido. Un documento que el teléfono nunca leyó no está en su cache, y entonces
+   Firestore no devuelve "no existe": devuelve un error. Sin ese orden, el buscador se moría sin
+   señal, que es justo donde más se busca.
+
+4. **La cámara se apaga al salir**, y hubo que mover una línea para que fuera cierto: si el QR ya
+   está adelante del lente, se lee antes de que el que la prendió tenga el apagador en la mano.
+   Una cámara prendida se come la batería del turno.
+
+5. **El maestro lo toca el piso sólo si el admin lo habilitó** (`config.brosDanAltas`), y con el
+   interruptor apagado el terminal no esconde el botón sin más: explica que eso lo toca el
+   encargado. Igual lo que frena es la regla, y hay una prueba que lo verifica con el token del
+   Bro, por fuera de la app. El SKU no se cambia nunca; el nombre sí, que para eso está.
+
+Dos cosas que vale anotar porque van a volver: el interruptor se lee **al arrancar** el
+terminal, y un celular que estuvo sin señal puede seguir viendo la configuración vieja un rato
+(Firestore le contesta con su copia guardada). No es un problema, porque quien decide son las
+reglas; pero explica por qué un cambio del admin no se ve en el acto en el piso.
 
 ### Lo que quedó andando del paso 5
 
