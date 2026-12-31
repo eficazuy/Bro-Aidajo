@@ -6,6 +6,7 @@
 import { MODULOS, configDeLaEmpresa } from './nube.js';
 import { listarProductos, listarUbicaciones, guardarProducto, limpiarCodigo, hayLugar } from './maestros.js';
 import { resolver } from './buscar.js';
+import { mirarPorLaCamara } from './camara.js';
 import { existencias, registrarMovimiento, loteDe, SIN_LOTE, SIN_PALLET, MOTIVOS_DE_AJUSTE } from './stock.js';
 import {
   traerPallet, loQueTiene, subirAlPallet, bajarDelPallet, ubicarPallet,
@@ -111,23 +112,194 @@ async function verUbicacion(pantalla, u, yo) {
     try {
       const nuevo = await armarPallet({ ubicacion: u.codigo });
       refrescar(pantalla, nuevo.palletId);
-    } catch (e) { alert(e.message); }
+    } catch (e) { avisar(pantalla.querySelector('#dicho') || pantalla, e.message, 'malo'); }
   };
   pantalla.querySelectorAll('[data-sacar]').forEach((b) => {
     b.onclick = () => sacarDeAhi(pantalla, u, hay.find((x) => x.llave === b.dataset.sacar));
   });
 }
 
-/** El campo de producto del terminal: se escanea o se escribe, no se elige de una lista de mil. */
+/**
+ * EL CAMPO DE PRODUCTO, QUE ESCANEA DE VERDAD.
+ *
+ * Decía "Escaneá o escribí el SKU" y sólo comparaba contra el SKU, así que el
+ * código de barras de la caja -que es justo lo que el Bro tiene adelante- no
+ * lo reconocía. Ahora pasa por el mismo buscador que la cámara: etiqueta
+ * nuestra, SKU, código de barras y recién después parecido. Y si lo que entró
+ * fue el código de la caja, elige la caja: si no, se cargan 1 donde entraron
+ * 12, que es un faltante de once que aparece recién en el inventario.
+ *
+ * El botón de la cámara está acá adentro porque salir a escanear a otra
+ * pantalla y volver borra lo que ya se había escrito.
+ */
 function campoDeProducto(id = 'sku') {
   return `
     <label class="campo"><span>Producto</span>
-      <input id="${id}" list="todos-los-productos" placeholder="Escaneá o escribí el SKU" autocomplete="off">
+      <div class="campo-con-boton">
+        <input id="${id}" list="todos-los-productos" placeholder="Escaneá, pasá el lector o escribí" autocomplete="off">
+        <button type="button" id="con-camara" class="boton callado" aria-label="Escanear con la cámara">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="22" height="22"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><path d="M8 12h8"/></svg>
+        </button>
+      </div>
     </label>
+    <p id="que-es" class="al-margen" style="margin:-8px 0 12px"></p>
+    <div id="camara-del-campo" hidden></div>
     <datalist id="todos-los-productos">
       ${productos.filter((x) => x.activo !== false).map((x) => `<option value="${esc(x.sku)}">${esc(x.descripcion)}</option>`).join('')}
     </datalist>`;
 }
+
+/**
+ * Engancha ese campo: resuelve lo que entre, llena los embalajes y dice qué
+ * entendió. Devuelve `elegido()`, que es el producto que quedó puesto.
+ *
+ * Lo mismo para las dos hojas que lo usan, y para la que venga: el campo es uno
+ * solo y se comporta igual en todas, que es lo que se vino a arreglar.
+ */
+function engancharElProducto(tapa) {
+  const campo = tapa.querySelector('#sku');
+  const pres = tapa.querySelector('#presentacion');
+  const dicho = tapa.querySelector('#que-es');
+  let elegido = null;
+  let ojo = null;
+
+  // LO QUE LA PERSONA ELIGIÓ A MANO NO SE PISA.
+  //
+  // La lista de embalajes se rearma cuando el producto cambia, y sólo entonces:
+  // rearmarla de nuevo con el mismo producto la devuelve a "Unidad" y se lleva
+  // puesta la caja que la persona acababa de elegir. Pasó al revisar antes de
+  // guardar -una comprobación de más que entraba 20 unidades donde iban 20
+  // cajas de doce-, y es la misma falla de la etapa 3 mirando para el otro lado.
+  let queProductoEsta = null;
+
+  const llenarEmbalajes = (sku, unidadesQueVinieron = null) => {
+    if (!pres) return;
+    if (queProductoEsta === sku && !unidadesQueVinieron) return;
+    queProductoEsta = sku;
+    const lista = presentacionesDe(sku);
+    pres.innerHTML = lista.length
+      ? lista.map((x) => `<option value="${x.unidades}">${esc(x.nombre)} (${x.unidades})</option>`).join('')
+      : '<option value="1">Unidad (1)</option>';
+    // El código escaneado manda sobre lo que estaba elegido: el que escanea la
+    // caja está diciendo "esto es una caja", y es el dato más confiable que hay.
+    if (unidadesQueVinieron && [...pres.options].some((o) => Number(o.value) === Number(unidadesQueVinieron))) {
+      pres.value = String(unidadesQueVinieron);
+    }
+  };
+
+  const contar = (texto, clase = '') => {
+    dicho.textContent = texto || '';
+    dicho.className = `al-margen${clase ? ` ${clase}` : ''}`;
+  };
+
+  const mirar = async (texto) => {
+    const t = String(texto || '').trim();
+    elegido = null;
+    if (!t) { contar(''); llenarEmbalajes(''); return null; }
+
+    const r = await resolver(t, { productos, ubicaciones });
+    if (r.que === 'producto') {
+      elegido = r.producto;
+      campo.value = r.producto.sku;
+      const vino = r.porDondeVino;
+      llenarEmbalajes(r.producto.sku, vino?.unidades ?? null);
+      contar(vino?.codigo && (vino.unidades ?? 1) > 1
+        ? `${r.producto.descripcion}. Escaneaste el código de ${esc(nombreDelEmbalaje(r.producto, vino.unidades))}, así que cada bulto son ${numero(vino.unidades)}.`
+        : r.producto.descripcion);
+      return elegido;
+    }
+    // LO QUE SE ESCANEÓ SE DICE. "No conozco el producto" deja al Bro mirando
+    // el lector sin saber qué hizo mal; decirle que eso era una posición le
+    // dice qué apuntar.
+    if (r.que === 'ubicacion') contar(`Escaneaste la posición ${r.ubicacion.codigo} y acá va un producto.`, 'malo');
+    else if (r.que === 'pallet') contar(`Escaneaste el pallet ${r.pallet.palletId} y acá va un producto.`, 'malo');
+    else if (r.que === 'varios') contar(`Hay ${r.candidatos.length} que dicen eso. Escribí un poco más o escaneá el código.`, 'malo');
+    else contar(r.porque || `No encontré ningún producto que diga "${t}".`, 'malo');
+    llenarEmbalajes('');
+    return null;
+  };
+
+  campo.addEventListener('change', () => mirar(campo.value));
+  campo.addEventListener('blur', () => mirar(campo.value));
+  // Un lector de pistola escribe y manda Enter: eso es un escaneo, no un envío.
+  campo.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); mirar(campo.value); }
+  });
+
+  tapa.querySelector('#con-camara')?.addEventListener('click', async () => {
+    const caja = tapa.querySelector('#camara-del-campo');
+    if (ojo) { ojo.apagar(); ojo = null; caja.hidden = true; caja.innerHTML = ''; return; }
+    caja.hidden = false;
+    try {
+      ojo = await mirarPorLaCamara(caja, async ({ texto }) => {
+        navigator.vibrate?.(60);
+        ojo?.apagar(); ojo = null;
+        caja.hidden = true; caja.innerHTML = '';
+        campo.value = texto;
+        await mirar(texto);
+      });
+    } catch (e) {
+      caja.hidden = true;
+      contar(`${e.message} Escribí lo que diga la etiqueta.`, 'malo');
+    }
+  });
+
+  // Si se cierra la hoja con la cámara prendida, se apaga: una cámara olvidada
+  // se come la batería y lee lo que pase por delante.
+  const sacar = tapa.remove.bind(tapa);
+  tapa.remove = () => { ojo?.apagar(); sacar(); };
+
+  return { mirar, elegido: () => elegido };
+}
+
+/**
+ * El campo de posición, con el mismo criterio que el de producto: la etiqueta
+ * del hueco es justo lo que se escanea, así que tiene que entrar tal cual. Lo
+ * que el lector devuelve es la dirección entera del terminal; sin esto quedaba
+ * escrita como texto y la plataforma contestaba que esa posición no existe.
+ */
+function engancharLaPosicion(tapa) {
+  const campo = tapa.querySelector('#desde');
+  if (!campo) return { mirar: async () => null };
+  const dicho = tapa.querySelector('#que-posicion');
+  const caja = tapa.querySelector('#camara-del-hueco');
+  let ojo = null;
+
+  const contar = (t, clase = '') => { if (dicho) { dicho.textContent = t || ''; dicho.className = `al-margen${clase ? ` ${clase}` : ''}`; } };
+
+  const mirar = async (texto) => {
+    const t = String(texto || '').trim();
+    if (!t) { contar(''); return null; }
+    const r = await resolver(t, { productos, ubicaciones });
+    if (r.que === 'ubicacion') { campo.value = r.ubicacion.codigo; contar(r.ubicacion.zona || 'Posición'); return r.ubicacion; }
+    if (r.que === 'producto') { contar(`Eso es el producto ${r.producto.sku} y acá va una posición.`, 'malo'); return null; }
+    if (r.que === 'pallet') { contar(`Eso es el pallet ${r.pallet.palletId} y acá va una posición.`, 'malo'); return null; }
+    contar(r.porque || `No encontré ninguna posición que diga "${t}".`, 'malo');
+    return null;
+  };
+
+  campo.addEventListener('change', () => mirar(campo.value));
+  campo.addEventListener('blur', () => mirar(campo.value));
+  tapa.querySelector('#camara-de-posicion')?.addEventListener('click', async () => {
+    if (ojo) { ojo.apagar(); ojo = null; caja.hidden = true; caja.innerHTML = ''; return; }
+    caja.hidden = false;
+    try {
+      ojo = await mirarPorLaCamara(caja, async ({ texto }) => {
+        navigator.vibrate?.(60);
+        ojo?.apagar(); ojo = null;
+        caja.hidden = true; caja.innerHTML = '';
+        campo.value = texto;
+        await mirar(texto);
+      });
+    } catch (e) { caja.hidden = true; contar(`${e.message} Escribí lo que diga la etiqueta.`, 'malo'); }
+  });
+  const sacar = tapa.remove.bind(tapa);
+  tapa.remove = () => { ojo?.apagar(); sacar(); };
+  return { mirar };
+}
+
+const nombreDelEmbalaje = (p, unidades) => (p?.presentaciones || [])
+  .find((x) => Number(x.unidades) === Number(unidades))?.nombre || `${unidades} unidades`;
 
 /**
  * LA UNIDAD VA PRIMERO Y SIEMPRE ESTÁ.
@@ -173,8 +345,15 @@ function ponerAlgo(pantalla, u, yo) {
       <label class="campo"><span>De qué</span><select id="presentacion"><option value="1">Unidad (1)</option></select></label>
     </div>
     <label class="campo"><span>De qué posición sale</span>
-      <input id="desde" list="todas-las-posiciones" placeholder="Vacío si recién entra" autocomplete="off">
+      <div class="campo-con-boton">
+        <input id="desde" list="todas-las-posiciones" placeholder="Vacío si recién entra" autocomplete="off">
+        <button type="button" id="camara-de-posicion" class="boton callado" aria-label="Escanear la etiqueta del hueco">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="22" height="22"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><path d="M8 12h8"/></svg>
+        </button>
+      </div>
     </label>
+    <p id="que-posicion" class="al-margen" style="margin:-8px 0 12px"></p>
+    <div id="camara-del-hueco" hidden></div>
     <datalist id="todas-las-posiciones">${ubicaciones.map((x) => `<option value="${esc(x.codigo)}">${esc(x.zona || '')}</option>`).join('')}</datalist>
     ${MODULOS.lotes ? `
     <div class="dos">
@@ -188,21 +367,24 @@ function ponerAlgo(pantalla, u, yo) {
   const sku = tapa.querySelector('#sku');
   mostrarLoEntendido(tapa);
   const pres = tapa.querySelector('#presentacion');
-  sku.oninput = () => {
-    const lista = presentacionesDe(sku.value.trim());
-    pres.innerHTML = lista.length
-      ? lista.map((x) => `<option value="${x.unidades}">${esc(x.nombre)} (${x.unidades})</option>`).join('')
-      : '<option value="1">Unidad (1)</option>';
-  };
+  const elProducto = engancharElProducto(tapa);
+  const laPosicion = engancharLaPosicion(tapa);
 
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
-  tapa.querySelector('#guardar').onclick = () => {
+  tapa.querySelector('#guardar').onclick = async () => {
     try {
       const codigo = sku.value.trim();
-      const prod = productos.find((x) => x.sku === codigo);
-      if (!prod) throw new Error(`No conozco el producto ${codigo}. Escaneá su código de barras o fijate el SKU.`);
+      // Lo que el campo resolvió manda: ya pasó por el buscador y ya dijo en
+      // pantalla qué entendió. Si no resolvió nada, el aviso de abajo del campo
+      // explica por qué -que eso era una posición, por ejemplo- y repetirlo acá
+      // con otras palabras sólo confunde.
+      await elProducto.mirar(codigo);
+      const prod = elProducto.elegido();
+      if (!prod) throw new Error(tapa.querySelector('#que-es')?.textContent
+        || `No encontré ningún producto que diga "${codigo}".`);
       const porBulto = Number(pres.value) || 1;
       const bultos = exigirCantidad(tapa.querySelector('#cantidad').value, porBulto > 1 ? 'UN' : prod.unidadBase);
+      await laPosicion.mirar(tapa.querySelector('#desde').value);
       const desde = tapa.querySelector('#desde').value.trim();
 
       // El lote y el vencimiento viajan si el producto los lleva: el motor los
@@ -308,7 +490,7 @@ async function verPallet(pantalla, palletId, yo) {
     try {
       await (p.estado === 'abierto' ? cerrarPallet(palletId) : abrirPallet(palletId));
       devuelta();
-    } catch (e) { alert(e.message); }
+    } catch (e) { avisar(pantalla.querySelector('#dicho') || pantalla, e.message, 'malo'); }
   });
   pantalla.querySelector('#desarmar')?.addEventListener('click', () => desarmarAca(pantalla, p));
   pantalla.querySelectorAll('[data-bajar]').forEach((b) => {
@@ -325,8 +507,15 @@ function subirAca(pantalla, p) {
       <label class="campo"><span>De qué</span><select id="presentacion"><option value="1">Unidad (1)</option></select></label>
     </div>
     <label class="campo"><span>De qué posición sale</span>
-      <input id="desde" list="todas-las-posiciones" placeholder="Vacío si recién entra" autocomplete="off">
+      <div class="campo-con-boton">
+        <input id="desde" list="todas-las-posiciones" placeholder="Vacío si recién entra" autocomplete="off">
+        <button type="button" id="camara-de-posicion" class="boton callado" aria-label="Escanear la etiqueta del hueco">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" width="22" height="22"><path d="M4 8V5h3M20 8V5h-3M4 16v3h3M20 16v3h-3"/><path d="M8 12h8"/></svg>
+        </button>
+      </div>
     </label>
+    <p id="que-posicion" class="al-margen" style="margin:-8px 0 12px"></p>
+    <div id="camara-del-hueco" hidden></div>
     <datalist id="todas-las-posiciones">${ubicaciones.map((x) => `<option value="${esc(x.codigo)}">${esc(x.zona || '')}</option>`).join('')}</datalist>
     ${MODULOS.lotes ? `<div class="dos">
       <label class="campo"><span>Lote</span><input id="lote" placeholder="Si no tiene, dejalo vacío" autocomplete="off"></label>
@@ -339,20 +528,19 @@ function subirAca(pantalla, p) {
   const sku = tapa.querySelector('#sku');
   mostrarLoEntendido(tapa);
   const pres = tapa.querySelector('#presentacion');
-  sku.oninput = () => {
-    const lista = presentacionesDe(sku.value.trim());
-    pres.innerHTML = lista.length
-      ? lista.map((x) => `<option value="${x.unidades}">${esc(x.nombre)} (${x.unidades})</option>`).join('')
-      : '<option value="1">Unidad (1)</option>';
-  };
+  const elProducto = engancharElProducto(tapa);
+  const laPosicion = engancharLaPosicion(tapa);
 
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
   tapa.querySelector('#guardar').onclick = async () => {
     try {
-      const prod = productos.find((x) => x.sku === sku.value.trim());
-      if (!prod) throw new Error(`No conozco el producto ${sku.value.trim()}.`);
+      await elProducto.mirar(sku.value.trim());
+      const prod = elProducto.elegido();
+      if (!prod) throw new Error(tapa.querySelector('#que-es')?.textContent
+        || `No encontré ningún producto que diga "${sku.value.trim()}".`);
       const porBulto = Number(pres.value) || 1;
       const bultos = exigirCantidad(tapa.querySelector('#cantidad').value, porBulto > 1 ? 'UN' : prod.unidadBase);
+      await laPosicion.mirar(tapa.querySelector('#desde').value);
       const deDonde = tapa.querySelector('#desde').value.trim();
       const elLote = tapa.querySelector('#lote')?.value.trim() || null;
       const vence = tapa.querySelector('#vence')?.value || null;

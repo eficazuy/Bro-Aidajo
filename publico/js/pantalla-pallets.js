@@ -114,7 +114,7 @@ function armar(donde) {
     valor: u.codigo,
     dice: `${u.zona || ''} ${hayLugar(u) ? `${u.capacidadPallets - (u.ocupados || 0)} libre(s)` : 'sin lugar'}`.trim()
   }));
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>Armar un pallet</h2>
     <p class="bajada">
       Dónde queda y qué le ponés arriba, en una sola ventana. Si todavía no sabés qué le va,
@@ -282,7 +282,7 @@ async function verPallet(palletId, donde) {
 
 // -------------------------------------------------------------- subir algo
 function subir(p, donde) {
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>Subir a ${esc(p.palletId)}</h2>
     <p class="bajada">Lo que subas queda en el pallet y se mueve con él. Si ya estaba en una posición, decí de cuál sale.</p>
     ${campoConLista({ id: 'sku', rotulo: 'Producto', ayuda: 'SKU o parte del nombre',
@@ -348,7 +348,7 @@ function subir(p, donde) {
 
 // ------------------------------------------------------- bajar una línea
 function bajar(p, linea, donde) {
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>Bajar de ${esc(p.palletId)}</h2>
     <p class="bajada">${numero(linea.cantidad)} de ${esc(linea.sku)}. Podés bajar una parte: el resto queda arriba.</p>
     <label class="campo"><span>Cuántos bajás</span><input id="cantidad" inputmode="decimal" value="${linea.cantidad}"></label>
@@ -382,7 +382,7 @@ function bajar(p, linea, donde) {
 
 // ------------------------------------------------------------ mover entero
 function mover(p, donde) {
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>Mover ${esc(p.palletId)}</h2>
     <p class="bajada">Se mueve entero, con todo lo que tiene arriba, y cada cosa queda anotada en el libro.</p>
     ${campoConLista({ id: 'ubicacion', rotulo: 'A qué posición',
@@ -414,7 +414,7 @@ function mover(p, donde) {
 
 // --------------------------------------------------------------- desarmar
 function desarmar(p, donde) {
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>Desarmar ${esc(p.palletId)}</h2>
     <p class="bajada">
       Todo lo que tiene arriba baja a una posición y la tarima queda libre. El pallet no se borra:

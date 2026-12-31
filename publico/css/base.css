@@ -632,6 +632,15 @@ select:focus, input[type='date']:focus { outline: none; border-color: var(--acen
 }
 
 /* ------------------------------- la lista y el detalle, uno al lado del otro */
+/*
+   LA PANTALLA SE PARTE EN DOS SÓLO MIENTRAS HAY ALGO AL COSTADO.
+   Antes la clase sola bastaba, y ahí estaba la falla: al guardar, la pantalla
+   se volvía a dibujar entera y la clase quedaba puesta sin panel abajo, así
+   que el buscador se iba a una columna y la lista a la otra. Quedaba una
+   pantalla rota, con media página vacía al costado, y la única salida era
+   recargar. Ahora la condición es que el costado tenga una hoja adentro: si no
+   la tiene, la pantalla vuelve sola a ser una sola columna. */
+.con-costado:not(:has(> .al-costado > .hoja)) { display: block; }
 .con-costado {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
@@ -735,8 +744,11 @@ select:focus, input[type='date']:focus { outline: none; border-color: var(--acen
   display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px;
   border-radius: 999px; background: rgba(var(--velo), .52); backdrop-filter: blur(6px);
   border: 0; color: inherit; font: inherit; cursor: pointer;
+  /* Es un botón del celular -abre la portada-, así que se toca con guantes:
+     48 px es el mínimo con el que un dedo grueso le pega a la primera. */
+  min-height: 48px;
 }
-.chapa .numero { width: 30px; height: 30px; font-size: 14px; }
+.chapa .numero { width: 34px; height: 34px; font-size: 15px; }
 .chapa span { font-size: 13.5px; font-weight: 700; }
 .reloj {
   text-align: right; padding: 6px 13px; border-radius: 999px;
@@ -1122,4 +1134,22 @@ button.tarjeta.cifra[aria-pressed="true"] { border-color: var(--acento); }
   padding: 1px 9px;
   margin-left: 8px;
   color: var(--tinta-suave);
+}
+
+/* ----------------------------------------- el cuadro chico de confirmación */
+/* Una confirmación no es un formulario: es una pregunta de dos salidas, y va
+   centrada y angosta para que se lea de una sola mirada. */
+.hoja.chica {
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+/* --------------------------------- un campo con el botón de la cámara al lado */
+/* El lector va pegado al campo y no en otra pantalla: salir a escanear y volver
+   borraba lo que ya se había escrito. */
+.campo-con-boton { display: flex; gap: 8px; align-items: stretch; }
+.campo-con-boton input { flex: 1 1 auto; min-width: 0; }
+.campo-con-boton .boton {
+  flex: 0 0 auto; min-width: 56px; min-height: 48px;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0 14px;
 }
