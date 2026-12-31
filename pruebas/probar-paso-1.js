@@ -157,15 +157,21 @@ try {
   celular.on('pageerror', (e) => errores.push(String(e)));
   await celular.goto(`${direccion}&emulador=1`);
   await celular.waitForSelector('#escanear', { timeout: 25000 });
-  const barra = await celular.textContent('.barra-bro');
+  // El que llega con el QR entra DERECHO a su turno: ya sabe a qué vino, y
+  // mostrarle la portada sería un paso de más parado en el pasillo.
+  const barra = await celular.textContent('.tapa-bro');
   afirmar(barra.includes('Marcelo'), 'el Bro entra y no ve su nombre');
   afirmar(barra.includes('1'), 'el Bro tiene que ver su número');
   afirmar(!celular.url().includes('q='), 'el código tiene que salir de la dirección, para que no quede en el historial ni se comparta sin querer');
 
-  // Vuelve a abrir sin el código: ya está enganchado en este celular.
+  // Vuelve a abrir sin el código: ya está enganchado en este celular. El que
+  // abre la app porque sí ve primero la portada, y de ahí entra al turno sin
+  // escanear nada.
   await celular.goto(`${SITIO}/terminal.html?emulador=1`);
+  await celular.waitForSelector('#entrar-al-turno', { timeout: 25000 });
+  await celular.click('#entrar-al-turno');
   await celular.waitForSelector('#escanear', { timeout: 25000 });
-  afirmar((await celular.textContent('.barra-bro')).includes('Marcelo'),
+  afirmar((await celular.textContent('.tapa-bro')).includes('Marcelo'),
     'el Bro vuelve a abrir el terminal y no lo reconoce: tendría que entrar sin escanear de nuevo');
 
   // ------------------------------- 4. el segundo Bro es el 2, y el tercero el 3

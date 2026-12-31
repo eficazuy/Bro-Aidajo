@@ -248,7 +248,10 @@ try {
     if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|ERR_NETWORK_CHANGED/.test(m.text())) errores.push(m.text());
   });
 
-  afirmar((await tel.textContent('.barra-bro')).includes('Marcelo'), 'el terminal no abre con el nombre del Bro');
+  // La tapa del turno es la que lleva el nombre, el número y la hora desde que
+  // el terminal abre con la foto del ambiente arriba.
+  afirmar((await tel.textContent('.tapa-bro')).includes('Marcelo'), 'el terminal no abre con el nombre del Bro');
+  afirmar(/\d\d:\d\d/.test(await tel.textContent('.tapa-bro #reloj')), 'el turno no muestra la hora');
   const altoDelBoton = (await tel.locator('#escanear').boundingBox()).height;
   afirmar(altoDelBoton >= 100, `el botón de escanear mide ${Math.round(altoDelBoton)} px: con guantes y de parado eso no se toca`);
 
@@ -426,6 +429,41 @@ try {
     afirmar(await otro.isVisible('#subir') && await otro.isVisible('#desarmar'),
       'el Bro abre un pallet y no puede ni cargarle ni desarmarlo');
   }
+
+  // -------------- 13. la portada, el ambiente y el recreo
+  //
+  // El ambiente es lo único de la plataforma que es del Bro y de nadie más, y
+  // tiene que seguir puesto cuando vuelve a abrir la app al otro día. Si se
+  // pierde al cerrar, no es suyo: es una decoración que se le borra sola.
+  const ctx3 = await tel2.newContext({ viewport: CELULAR, hasTouch: true, isMobile: true });
+  const suyo = await ctx3.newPage();
+  await suyo.goto(`${SITIO}/terminal.html?emulador=1&q=${alta}`);
+  await suyo.waitForSelector('#escanear', { timeout: 15000 });
+  await suyo.click('#ala-portada');
+  await suyo.waitForSelector('.portada', { timeout: 10000 });
+  afirmar((await suyo.textContent('.portada')).includes('cada pallet'),
+    'la portada no dice de qué se trata esto: el que recién entra no tiene de dónde agarrarse');
+
+  await suyo.click('[data-ambiente="costa"]');
+  await suyo.waitForTimeout(400);
+  afirmar(await suyo.getAttribute('html', 'data-tema') === 'costa', 'elegir un ambiente no cambió la plataforma');
+  await suyo.reload();
+  await suyo.waitForSelector('.portada, #escanear', { timeout: 15000 });
+  afirmar(await suyo.getAttribute('html', 'data-tema') === 'costa',
+    'el ambiente que eligió el Bro se perdió al cerrar y abrir la app');
+
+  // El recreo trae lo suyo del hosting. Si ese archivo no está -y en este
+  // banco NO está, porque el servidor de prueba no corre PHP- tiene que
+  // DECIRLO, no quedarse en "buscando…" para siempre ni mostrar una tarjeta
+  // vacía como si no hubiera partidos.
+  await suyo.goto(`${SITIO}/terminal.html?emulador=1#recreo`);
+  await suyo.waitForSelector('.tarjeta-recreo', { timeout: 15000 });
+  afirmar((await suyo.textContent('.tarjeta-recreo')).includes('radio'),
+    'el recreo abre sin la radio, que es lo único que anda sin señal del hosting');
+  const dijoLaVerdad = await suyo.waitForSelector('#futbol:has-text("No pude traer")', { timeout: 15000 })
+    .then(() => true).catch(() => false);
+  afirmar(dijoLaVerdad, 'el recreo no avisa que no pudo traer los partidos: se queda en blanco y parece roto');
+  afirmar(await suyo.isVisible('[data-abajo="turno"]'), 'del recreo no se puede volver al trabajo en un toque');
 } finally {
   for (const n of navegadores) await n.close();
   for (const s of servidores) s.kill();

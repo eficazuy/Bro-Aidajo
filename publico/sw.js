@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
 // suben por FTP los archivos cambiados. Nada más.
-const VERSION = '2.7.0';
+const VERSION = '2.8.0';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 
@@ -40,6 +40,19 @@ const LO_BASICO = [
   'js/clientes.js',
   'js/terminal-pedidos.js',
   'js/ui.js',
+  'js/ambiente.js',
+  'js/reloj.js',
+  // Las tipografías: si no están guardadas, la primera vez sin señal la app se
+  // ve con la letra del sistema y parece otra plataforma.
+  'fonts/outfit.woff2',
+  'fonts/manrope.woff2',
+  // La foto del ambiente puesto no se sabe cuál es desde acá, así que van las
+  // cinco: son chicas y son lo primero que se ve al abrir.
+  'img/temas/celeste.webp',
+  'img/temas/costa.webp',
+  'img/temas/islas.webp',
+  'img/temas/california.webp',
+  'img/temas/noche.webp',
   'js/vendor/jsqr.js',
   'js/vendor/firebase-app.js',
   'js/vendor/firebase-auth.js',
@@ -64,6 +77,10 @@ self.addEventListener('message', (e) => {
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
+
+  // El recreo NO se guarda: un resultado de fútbol de ayer mostrado como el de
+  // hoy es peor que no mostrar nada. Si no hay señal, que lo diga la pantalla.
+  if (url.pathname.endsWith('/recreo.php')) return;
 
   // Primero la red y, si no hay, lo guardado. Al revés, una versión nueva
   // tardaría un día en aparecer.
