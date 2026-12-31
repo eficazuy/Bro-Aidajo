@@ -47,7 +47,14 @@ export async function salir() {
 /** Devuelve el documento de autorización, o null si este uid no está dado de alta. */
 export async function quienSoy(uid) {
   const d = await getDoc(camino.usuario(uid));
-  if (!d.exists()) return null;
+  if (!d.exists()) { quienSoy.cache = null; return null; }
   const yo = { uid, ...d.data() };
-  return yo.activo === false ? null : yo;
+  if (yo.activo === false) { quienSoy.cache = null; return null; }
+  // Queda a mano para firmar los movimientos: TODO MOVIMIENTO VIENE FIRMADO POR
+  // LA PERSONA, y si para firmarlo hubiera que ir a buscar quién sos, un Bro
+  // sin señal no podría mover nada.
+  quienSoy.cache = yo;
+  return yo;
 }
+
+quienSoy.cache = null;

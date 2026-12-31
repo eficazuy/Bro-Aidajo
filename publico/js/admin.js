@@ -75,7 +75,9 @@ function noEsTuPantalla() {
 const PANTALLAS = [
   { id: 'equipo', nombre: 'Equipo', traer: () => import('./pantalla-equipo.js').then((m) => m.pintarEquipo) },
   { id: 'productos', nombre: 'Productos', traer: () => import('./pantalla-productos.js').then((m) => m.pintarProductos) },
-  { id: 'ubicaciones', nombre: 'Posiciones', traer: () => import('./pantalla-ubicaciones.js').then((m) => m.pintarUbicaciones) }
+  { id: 'ubicaciones', nombre: 'Posiciones', traer: () => import('./pantalla-ubicaciones.js').then((m) => m.pintarUbicaciones) },
+  { id: 'stock', nombre: 'Lo que hay', traer: () => import('./pantalla-existencias.js').then((m) => m.pintarExistencias) },
+  { id: 'libro', nombre: 'El libro', traer: () => import('./pantalla-libro.js').then((m) => m.pintarLibro) }
 ];
 
 async function tablero() {
@@ -87,7 +89,18 @@ async function tablero() {
       <span class="al-margen">${esc(yo.nombre || 'Encargado')}</span>
       <button id="salir" class="boton callado">Salir</button>
     </header>
+    <div id="rechazado" class="aviso malo" style="margin:0 24px" hidden></div>
     <main class="pagina" id="donde"></main>`);
+
+  // Lo que el teléfono guardó y el servidor después rechazó no puede quedar en
+  // silencio: el que lo hizo se fue a seguir trabajando creyendo que estaba.
+  const { alFallarUnaEscritura } = await import('./stock.js');
+  alFallarUnaEscritura((e, mov) => {
+    const d = $('#rechazado');
+    if (!d) return;
+    d.textContent = `El servidor rechazó un movimiento de ${mov?.sku || 'un producto'}: ${e?.message || 'no dijo por qué'}. No quedó guardado.`;
+    d.hidden = false;
+  });
 
   $('#salir').onclick = () => salir();
   pantalla.querySelectorAll('[data-ir]').forEach((b) => { b.onclick = () => ir(b.dataset.ir); });

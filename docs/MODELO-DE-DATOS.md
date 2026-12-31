@@ -699,7 +699,7 @@ ninguno obliga a volver sobre el anterior.
 |---|---|---|
 | 1 ✅ | Empresa, miembros, login del admin, alta de Bro por QR | Sin saber quién sos, nada más tiene sentido |
 | 2 ✅ | Maestros: productos, ubicaciones, barcodes, con carga masiva y archivo modelo | Es el dato que todo lo demás nombra |
-| 3 | Existencias y movimientos, con el libro y los incrementos | El motor. Acá se prueba offline y dos Bros a la vez |
+| 3 ✅ | Existencias y movimientos, con el libro y los incrementos | El motor. Acá se prueba offline y dos Bros a la vez |
 | 4 | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
 | 5 | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
 | 6 | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
@@ -720,6 +720,30 @@ exportación que vuelve a entrar sin tocarla.
 
 Falta leer un `.xlsx` directo: hoy se pide el CSV que exporta Excel, que es un clic. Entra
 cuando aparezca el primer cliente que mande un Excel y no quiera guardarlo como CSV.
+
+### Lo que quedó andando del paso 3, y dos cosas que el modelo decía distinto
+
+Entra mercadería, se mueve de una posición a otra, se ajusta con motivo, y todo queda en el
+libro firmado por la persona. Probado con **dos Bros cargando contra la misma posición al mismo
+tiempo** (no se pisan: los incrementos se suman) y con **un Bro sin señal** (la pantalla le
+muestra lo que cargó, y cuando vuelve la señal sube solo, una vez).
+
+Dos cosas salieron distintas de como estaban escritas, y conviene que quede el porqué:
+
+1. **Las existencias en cero no se borran.** El modelo decía que el documento se borra cuando la
+   cantidad llega a cero. Para borrarlo hay que leerlo antes, y para leerlo hace falta señal:
+   justo el Bro que vacía un hueco en el fondo del depósito no la tiene. Quedan en cero, que no
+   molesta a nadie porque se filtran al leer, y el admin puede limpiarlas cuando quiera.
+
+2. **No se espera la respuesta del servidor para decir que se guardó.** Apenas la escritura entra
+   en la cola del teléfono ya está guardada. Si se esperara al servidor, el Bro sin señal se
+   quedaría mirando el botón girar para siempre. Lo que el servidor rechace después se avisa
+   arriba de todo, con el producto y el motivo: no puede quedar en silencio.
+
+Y una advertencia que vale para todo lo que viene: **el emulador inventa los índices al vuelo y
+la Firebase de verdad no**, así que una consulta sin índice declarado pasa todas las pruebas y
+falla recién en el depósito del cliente. Van en `firebase/firestore.indexes.json`, y el banco de
+pruebas verifica que estén.
 
 ---
 

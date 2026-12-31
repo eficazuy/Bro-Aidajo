@@ -353,3 +353,45 @@ code {
   padding: 2px 7px;
   font-size: .92em;
 }
+
+/* ---------------------------------------- las posiciones de un producto */
+.renglon.abierto { align-items: flex-start; }
+.renglon.abierto .numero { margin-top: 2px; }
+.donde { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.chip {
+  appearance: none;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  color: var(--tinta-suave);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.chip:hover { border-color: var(--acento); color: var(--tinta); }
+.chip strong { color: var(--tinta); font-weight: 700; }
+
+/* Los motivos del ajuste se contestan de un toque, con guantes y de parado. */
+.motivos { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 4px; }
+.motivos .chip { padding: 12px 18px; font-size: 15px; }
+.motivos .chip.elegido {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: var(--sobre-acento);
+  font-weight: 600;
+}
+
+/* Un número que pide que lo miren, sin gritar. */
+.numero.cuidado { color: var(--acento); border-color: var(--acento); }
+
+select, input[type='date'] {
+  width: 100%;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: 14px 16px;
+  color: var(--tinta);
+  font: inherit;
+}

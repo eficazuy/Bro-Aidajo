@@ -14,6 +14,9 @@ import {
 } from './vendor/firebase-auth.js';
 import {
   getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   connectFirestoreEmulator,
   doc,
   getDoc,
@@ -30,7 +33,9 @@ import {
   increment,
   deleteDoc,
   writeBatch,
-  limit
+  limit,
+  onSnapshot,
+  waitForPendingWrites
 } from './vendor/firebase-firestore.js';
 
 /** Si todavía dice PONER, no se inicializa nada y la pantalla lo explica. */
@@ -49,7 +54,20 @@ let db = null;
 if (configurada || bancoDePrueba) {
   app = initializeApp(configurada ? FIREBASE : { apiKey: 'de-prueba', projectId: 'de-prueba' });
   auth = getAuth(app);
-  db = getFirestore(app);
+
+  // LA BASE GUARDADA EN EL TELÉFONO. Es lo que hace que el Bro pueda trabajar
+  // en el fondo del depósito, donde no hay señal: lee de lo que ya tiene y
+  // escribe en una cola que se vacía sola cuando vuelve la señal. Con varias
+  // pestañas abiertas comparten la misma cola en vez de pelearse por ella.
+  try {
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({ tabManager: persistentMultipleTabManager() })
+    });
+  } catch {
+    // Un navegador viejo, o una ventana de incógnito, puede no dejar guardar
+    // nada. La plataforma anda igual, sólo que pide señal para todo.
+    db = getFirestore(app);
+  }
   if (bancoDePrueba) {
     // El banco de pruebas corre contra el emulador, entrando por las MISMAS
     // funciones que usa la plataforma. Una prueba que arma los datos por su
@@ -80,7 +98,9 @@ export {
   arrayUnion,
   increment,
   deleteDoc,
-  limit
+  limit,
+  onSnapshot,
+  waitForPendingWrites
 };
 
 /** Varias escrituras que entran o no entran juntas. Se llama lote para no mezclarlo con el lote de mercadería. */

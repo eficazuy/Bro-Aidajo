@@ -1,34 +1,167 @@
 {
   "indexes": [
-    { "collectionGroup": "existencias", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "sku", "order": "ASCENDING" },
-      { "fieldPath": "estado", "order": "ASCENDING" },
-      { "fieldPath": "vencimiento", "order": "ASCENDING" } ] },
-    { "collectionGroup": "existencias", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "ubicacion", "order": "ASCENDING" },
-      { "fieldPath": "sku", "order": "ASCENDING" } ] },
-    { "collectionGroup": "existencias", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "estado", "order": "ASCENDING" },
-      { "fieldPath": "vencimiento", "order": "ASCENDING" } ] },
-    { "collectionGroup": "movimientos", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "quien.uid", "order": "ASCENDING" },
-      { "fieldPath": "cuando", "order": "DESCENDING" } ] },
-    { "collectionGroup": "movimientos", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "sku", "order": "ASCENDING" },
-      { "fieldPath": "cuando", "order": "DESCENDING" } ] },
-    { "collectionGroup": "movimientos", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "loteId", "order": "ASCENDING" },
-      { "fieldPath": "cuando", "order": "DESCENDING" } ] },
-    { "collectionGroup": "ubicaciones", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "zona", "order": "ASCENDING" },
-      { "fieldPath": "secuenciaPicking", "order": "ASCENDING" } ] },
-    { "collectionGroup": "tareas", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "paraBro", "order": "ASCENDING" },
-      { "fieldPath": "estado", "order": "ASCENDING" },
-      { "fieldPath": "vence", "order": "ASCENDING" } ] },
-    { "collectionGroup": "pedidos", "queryScope": "COLLECTION", "fields": [
-      { "fieldPath": "estado", "order": "ASCENDING" },
-      { "fieldPath": "fechaEntrega", "order": "ASCENDING" } ] }
+    {
+      "collectionGroup": "existencias",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "sku",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "estado",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "vencimiento",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "existencias",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "ubicacion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "sku",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "existencias",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "estado",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "vencimiento",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "movimientos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "quien.uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cuando",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "movimientos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "sku",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cuando",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "movimientos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "loteId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cuando",
+          "order": "DESCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "ubicaciones",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "zona",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "secuenciaPicking",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "tareas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "paraBro",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "estado",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "vence",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pedidos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "estado",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "fechaEntrega",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "existencias",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "sku",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cantidad",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "existencias",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "ubicacion",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cantidad",
+          "order": "ASCENDING"
+        }
+      ]
+    }
   ],
   "fieldOverrides": []
 }

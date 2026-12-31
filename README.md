@@ -34,10 +34,11 @@ Los pasos completos, y cómo se arma un cliente nuevo, están en
 
 ## Estado
 
-**Pasos 1 y 2 hechos:** empresa, miembros, login del admin, alta de un Bro por QR, el aviso de
-versión nueva, y los maestros de productos y posiciones con carga masiva por planilla. El orden
-de los pasos que siguen está en la sección 8 de
-[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene es el motor de stock.
+**Pasos 1, 2 y 3 hechos:** empresa, miembros, login del admin, alta de un Bro por QR, el aviso de
+versión nueva, los maestros de productos y posiciones con carga masiva por planilla, y el motor
+de stock: existencias, el libro de movimientos, carga, traslado y ajuste con motivo, andando sin
+señal y con varios Bros a la vez. El orden de los pasos que siguen está en la sección 8 de
+[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene es el de los pallets.
 
 ## Verlo en tu computadora
 

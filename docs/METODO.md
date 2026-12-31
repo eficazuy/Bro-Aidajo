@@ -28,6 +28,12 @@ el motor de datos, se corre todo, aunque el cambio parezca de dos funciones.
 ## 6. Si una restricción se queda sin motivo, se saca
 No se le busca un motivo nuevo. Un motivo falso lo descubre el primero que lo lee y lo prueba.
 
+## 7. El emulador no controla los índices, y la Firebase de verdad sí
+Una consulta con dos condiciones, o con una condición y un orden, necesita un índice declarado.
+El emulador los inventa al vuelo, así que una consulta sin índice **pasa todas las pruebas y
+falla recién en el depósito del cliente**. Cada consulta nueva de ésas se agrega a
+`firebase/firestore.indexes.json` en el mismo cambio, y el banco de pruebas verifica que estén.
+
 ---
 
 ## Lo que no se negocia en el producto
@@ -36,8 +42,11 @@ No se le busca un motivo nuevo. Un motivo falso lo descubre el primero que lo le
 - **La app no inventa un dato.** Ni una racha, ni un puntaje, ni un resultado de fútbol.
   `null` no es cero: es "no me lo dijeron", y ahí se muestra lo que se sabe y se calla el resto.
 - **Los puntos que promete una tarea son los que la plataforma paga de verdad.**
-- **Esto es reparto de trabajo, no seguridad**, mientras el rol viva sólo en el navegador.
-  Cuando el rol viva en las reglas de Firestore, recién ahí se puede decir otra cosa.
+- **El rol vive en las reglas de Firestore**, no en el navegador: esconder un botón es
+  comodidad, lo que de verdad frena es la regla. Era al revés en Bro°, y por eso ahí había que
+  decir que el reparto de roles no era seguridad. Acá sí lo es, y hay pruebas que lo verifican
+  entrando por fuera de la app, con el token de un Bro.
+- **El stock no se escribe, se deriva**, y el libro es append-only: ni el admin puede tocarlo.
 
 ## Estética
 Se define al final, con todo funcionando. Mientras tanto la plataforma se construye **elegante,
