@@ -43,12 +43,20 @@ const sembrar = (camino, datos) => fetch(`${FIRESTORE}/${camino}`, {
   body: JSON.stringify({ fields: Object.fromEntries(Object.entries(datos).map(([k, v]) => [k, valor(v)])) })
 });
 const limpiar = () => fetch(`http://127.0.0.1:8080/emulator/v1/projects/${PROYECTO}/databases/(default)/documents`, { method: 'DELETE' });
+// Las cuentas también: el emulador borra la base cuando se le pide, pero las
+// cuentas quedan de la corrida anterior, y entonces el alta de la prueba falla
+// por correo repetido y las comprobaciones salen con un token vacío. Pasó: dio
+// tres fallas que no eran de la plataforma sino de la prueba.
+const limpiarCuentas = () => fetch(`http://127.0.0.1:9099/emulator/v1/projects/${PROYECTO}/accounts`, { method: 'DELETE' });
 
 // --------------------------------------------------------------- el depósito
 await limpiar();
+await limpiarCuentas();
 await sembrar('empresas/empresa', { nombre: 'Acme', plan: 'propio', config: { brosDanAltas: false } });
 await sembrar('usuarios/uid-del-jefe', { empresaId: 'empresa', rol: 'admin', activo: true, nombre: 'Jefe' });
-await sembrar('empresas/empresa/miembros/bro-1', { numeroBro: 1, nombre: 'Pedro', codigo: 'CODIGO-VIVO', activo: true });
+await sembrar('empresas/empresa/miembros/bro-1', { numeroBro: 1, nombre: 'Pedro', activo: true, rol: 'bro' });
+await sembrar('empresas/empresa/miembros/bro-1/privado/invitacion', { codigo: 'CODIGO-VIVO' });
+await sembrar('empresas/empresa/miembros/vend-1', { nombre: 'Silvana', activo: true, rol: 'vendedor' });
 await sembrar('invitaciones/CODIGO-VIVO', { empresaId: 'empresa', depositoId: 'principal', rol: 'bro', miembroId: 'bro-1', numeroBro: 1, nombre: 'Pedro', reutilizable: true, revocada: false, usos: 0, ultimoUso: null, expira: null });
 await sembrar('empresas/empresa/productos/CER-473', { sku: 'CER-473', descripcion: 'Cerveza' });
 await sembrar('empresas/empresa/existencias/03-12-B-01__P-1__CER-473__', { sku: 'CER-473', cantidad: 120, ubicacion: '03-12-B-01' });
@@ -166,6 +174,41 @@ const listaDeBro = await pedir('invitaciones');
 afirmar(listaDeBro === 403, `un Bro ya dado de alta se baja la lista de invitaciones (HTTP ${listaDeBro})`);
 const usuariosDeBro = await pedir('usuarios');
 afirmar(usuariosDeBro === 403, `un Bro ya dado de alta se baja la lista de usuarios (HTTP ${usuariosDeBro})`);
+
+// ------------------------------- 6. y el de adentro tampoco se pasa de largo
+// Este caso no es de un desconocido: es de alguien que YA trabaja en la
+// empresa. El vendedor y los otros Bros leen la lista de la gente, porque la
+// necesitan, y ahí estaba guardado el código de alta de cada uno. Con el de
+// Pedro, cualquiera de ellos abría una sesión nueva y entraba COMO PEDRO.
+// Después movía mercadería firmada con el nombre de Pedro, y la firma es lo
+// único que esta plataforma promete que no se puede falsear.
+async function entrarComo(correo, rol, mas = {}) {
+  const r = await fetch(`${AUTH}/accounts:signUp?key=cualquiera`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: correo, password: 'una-clave-larga', returnSecureToken: true })
+  });
+  const u = await r.json();
+  afirmar(!!u.idToken, `no se pudo crear la sesión de ${correo} para la prueba: ${u.error?.message || ''}`);
+  await sembrar(`usuarios/${u.localId}`, { empresaId: 'empresa', rol, activo: true, nombre: correo, ...mas });
+  return { Authorization: `Bearer ${u.idToken}`, 'Content-Type': 'application/json' };
+}
+
+for (const [correo, rol] of [['vende@acme.uy', 'vendedor'], ['otro@acme.uy', 'bro']]) {
+  const como = await entrarComo(correo, rol);
+  const mirando = await fetch(`${FIRESTORE}/empresas/empresa/miembros/bro-1`, { headers: como });
+  const miembro = mirando.status === 200 ? await mirando.json() : { fields: {} };
+  afirmar(!('codigo' in (miembro.fields || {})),
+    `un ${rol} lee el código de alta de otro en el documento de la persona, y con eso entra como él`);
+
+  const bajoLlave = await fetch(`${FIRESTORE}/empresas/empresa/miembros/bro-1/privado/invitacion`, { headers: como });
+  afirmar(bajoLlave.status === 403,
+    `un ${rol} se lleva el código de alta de otro del rincón privado (HTTP ${bajoLlave.status})`);
+}
+
+// Y el admin sí tiene que poder, porque el QR vive en su pantalla.
+const comoJefeDeVerdad = await entrarComo('jefe@acme.uy', 'admin');
+const elQR = await fetch(`${FIRESTORE}/empresas/empresa/miembros/bro-1/privado/invitacion`, { headers: comoJefeDeVerdad });
+afirmar(elQR.status === 200, `el admin tiene que poder mostrar el QR de su gente y no pudo (HTTP ${elQR.status})`);
 
 console.log(`\n  ${bien} bien, ${mal} mal`);
 if (mal) {

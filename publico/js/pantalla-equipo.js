@@ -1,6 +1,6 @@
 // El equipo: dar de alta un Bro y mostrarle su QR.
 
-import { sumarBro, listarMiembros, darDeBaja, direccionDeAlta } from './equipo.js';
+import { sumarBro, listarMiembros, darDeBaja, direccionDeAlta, codigoDe } from './equipo.js';
 import { dibujar } from './qr.js';
 import { esc, avisar, hoja, vacio } from './ui.js';
 
@@ -81,7 +81,7 @@ async function dibujarGente(donde) {
     b.onclick = async () => {
       const m = gente.find((x) => x.miembroId === b.dataset.baja);
       b.disabled = true;
-      await darDeBaja(m.miembroId, m.codigo);
+      await darDeBaja(m.miembroId);
       await dibujarGente(donde);
     };
   });
@@ -91,7 +91,8 @@ async function dibujarGente(donde) {
 // parado adelante de la PC, con la cámara del celular. Así nunca circula, y
 // nadie puede entrar como ese Bro sin estar físicamente acá. La presencia hace
 // de contraseña, y es una contraseña que no se olvida.
-function verQR(miembro) {
+async function verQR(miembro) {
+  const codigo = await codigoDe(miembro.miembroId);
   const tapa = hoja(`
     <div class="qr-hoja">
       <span class="numero propio" style="margin-bottom:16px">Bro ${miembro.numeroBro}</span>
@@ -103,6 +104,6 @@ function verQR(miembro) {
       </p>
       <button id="listo" class="boton ancho" style="margin-top:22px">Listo</button>
     </div>`);
-  dibujar(tapa.querySelector('#lienzo'), direccionDeAlta(miembro.codigo), { escala: 8, margen: 4 });
+  dibujar(tapa.querySelector('#lienzo'), direccionDeAlta(codigo), { escala: 8, margen: 4 });
   tapa.querySelector('#listo').onclick = () => tapa.remove();
 }

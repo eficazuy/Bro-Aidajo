@@ -215,6 +215,20 @@ service cloud.firestore {
       match /miembros/{miembroId} {
         allow read: if soyDe(empresa);
         allow create, delete: if soyAdmin(empresa);
+
+        // EL CÓDIGO DE ALTA, BAJO LLAVE. Estaba en el documento de la persona,
+        // que lo lee cualquiera de la empresa: con eso un vendedor o cualquier
+        // otro Bro se copiaba el código de Pedro, abría una sesión nueva y
+        // entraba COMO PEDRO, y después movía mercadería firmada con el nombre
+        // de Pedro. La firma es lo único que esta plataforma promete que no se
+        // puede falsear.
+        //
+        // Acá adentro lo lee el admin y nadie más, que es lo que la pantalla
+        // del QR ya decía: el código no circula, se escanea parado adelante de
+        // la PC, y la presencia hace de contraseña.
+        match /privado/{documento} {
+          allow read, write: if soyAdmin(empresa);
+        }
         // El admin edita la persona. La propia persona sólo puede sumar el uid
         // del celular nuevo a su lista: es lo que hace que cambiar de teléfono
         // no invente un empleado. No puede tocar su rol ni su número.

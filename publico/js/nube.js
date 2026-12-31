@@ -132,5 +132,7 @@ export const camino = {
   empresa: () => doc(db, 'empresas', EMPRESA.id),
   miembros: () => collection(db, 'empresas', EMPRESA.id, 'miembros'),
   miembro: (id) => doc(db, 'empresas', EMPRESA.id, 'miembros', id),
+  // El código de alta, aparte y bajo llave: lo lee el admin y nadie más.
+  codigoDe: (id) => doc(db, 'empresas', EMPRESA.id, 'miembros', id, 'privado', 'invitacion'),
   contador: (cual) => doc(db, 'empresas', EMPRESA.id, 'contadores', cual)
 };

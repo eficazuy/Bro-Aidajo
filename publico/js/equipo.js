@@ -55,9 +55,19 @@ export async function sumarBro(nombre) {
     uids: [],
     activo: true,
     alta: serverTimestamp(),
-    baja: null,
-    codigo
+    baja: null
   });
+
+  // EL CÓDIGO NO VIVE EN EL DOCUMENTO DE LA PERSONA. Estaba ahí, y el
+  // documento de la persona lo lee cualquiera de la empresa: con eso, un
+  // vendedor o cualquier otro Bro se copiaba el código de Pedro, abría una
+  // sesión nueva y entraba COMO PEDRO. Después movía mercadería firmada con
+  // el nombre de Pedro, y la firma es lo único que esta plataforma promete
+  // que no se puede falsear.
+  //
+  // Vive en un rincón que sólo lee el admin, que es lo que la pantalla del QR
+  // ya decía: el código no circula, se escanea parado adelante de la PC.
+  await setDoc(camino.codigoDe(miembroId), { codigo, guardado: serverTimestamp() });
 
   await setDoc(camino.invitacion(codigo), {
     empresaId: EMPRESA.id,
@@ -90,7 +100,14 @@ export async function listarMiembros() {
 }
 
 /** Cortar el acceso: la persona queda, su trabajo queda, el QR deja de servir. */
-export async function darDeBaja(miembroId, codigo) {
+/** El código de alta de una persona. Lo lee el admin y nadie más. */
+export async function codigoDe(miembroId) {
+  const d = await getDoc(camino.codigoDe(miembroId));
+  return d.exists() ? d.data().codigo : null;
+}
+
+export async function darDeBaja(miembroId, codigoDado) {
+  const codigo = codigoDado || await codigoDe(miembroId);
   await updateDoc(camino.miembro(miembroId), { activo: false, baja: serverTimestamp() });
   if (codigo) await updateDoc(camino.invitacion(codigo), { revocada: true });
 }

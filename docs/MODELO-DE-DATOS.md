@@ -783,6 +783,25 @@ ninguno obliga a volver sobre el anterior.
 Los lotes salieron del paso 2 porque son un módulo apagado de fábrica: entran con el paso 3,
 donde la existencia los necesita, y sólo si el cliente los prendió.
 
+### El código de alta vive bajo llave, y por qué eso es el corazón del QR
+
+La pantalla del QR dice, desde el primer día: *el QR no se entrega, vive acá, y nadie puede
+entrar como ese Bro sin estar físicamente adelante de la PC; la presencia hace de contraseña*.
+El modelo la contradecía sin que nadie lo notara: el código estaba guardado en el documento de
+la persona, dentro de `miembros`, y ese documento lo lee **cualquiera de la empresa**.
+
+Con eso, un vendedor o cualquier otro Bro se copiaba el código de Pedro, abría una sesión nueva
+y entraba **como Pedro**. Después movía mercadería firmada con el nombre de Pedro. Y la firma de
+quién hizo cada cosa es lo único que esta plataforma promete que no se puede falsear.
+
+Ahora el código vive en `miembros/{id}/privado/invitacion`, que lo lee el admin y nadie más. La
+persona sigue siendo pública para los suyos —nombre, número, si está activa— y su llave no.
+
+**No se eligió la otra salida, que era que la invitación sirva una sola vez.** El Bro que cambia
+de celular necesita reconectarse, y Martín lo pidió así desde el principio: el QR queda en el
+admin justamente para eso. Una invitación de un solo uso convierte cada teléfono roto en un
+trámite.
+
 ### Las dos fallas que no se ven nunca, y la guarda que las agarra
 
 Preparando la instalación en una Firebase de verdad aparecieron dos fallas que **ninguna corrida
