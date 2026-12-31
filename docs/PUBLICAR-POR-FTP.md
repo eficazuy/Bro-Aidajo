@@ -23,23 +23,18 @@ actualizaciones, aunque la plataforma igual funcione.
 ## 3. Armar un cliente nuevo
 
 Un cliente vendido es **una Firebase propia y una carpeta propia en el FTP**. Su entorno queda
-aislado del de los demás.
+aislado del de los demás. La secuencia completa, paso por paso, está en
+[`INSTALAR-UN-CLIENTE.md`](INSTALAR-UN-CLIENTE.md). Lo que toca a la publicación es esto:
 
-1. Crear el proyecto en la consola de Firebase.
-2. En Authentication, prender **Correo y contraseña** y también **Google**.
-3. Publicar las reglas de `firebase/firestore.rules` y los índices de `firebase/firestore.indexes.json`.
-4. Copiar `clientes/_modelo.js` como `clientes/<nombre-del-cliente>.js` y completar la
-   configuración y los módulos que ese cliente compró.
-   En Authentication hay que prender además el **acceso anónimo**: es con lo que entra un Bro
-   por el QR, sin casilla de correo.
-5. Subir `publico/` por FTP y, **en lugar de** `publico/js/config.js`, subir el archivo del
+1. Copiar `clientes/_modelo.js` como `clientes/<nombre-del-cliente>.js` y completar la
+   configuración de su Firebase y los módulos que ese cliente compró.
+2. Subir `publico/` por FTP y, **en lugar de** `publico/js/config.js`, subir el archivo de ese
    cliente con ese nombre.
-6. Crear el usuario admin desde la consola y mandarle el **link de establecer contraseña** que
-   Firebase ya trae. No se manda una contraseña por mail: el control no viene de saber la
-   contraseña, viene de ser dueño del proyecto.
 
 **El único archivo que cambia entre clientes es ése.** Si algún día hay que tocar otro para que
 un cliente ande, es un defecto del diseño y hay que arreglarlo ahí, no en el FTP del cliente.
+Y `publico/js/config.js` se queda siempre con los PONER: así una copia que se publique sin
+completar no escribe en la base de datos de otro cliente.
 
 ## 4. Lo que todavía no está, y cuándo conviene hacerlo
 
