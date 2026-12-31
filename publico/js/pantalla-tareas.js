@@ -7,7 +7,7 @@
 import { listarMiembros } from './equipo.js';
 import { listarProductos, listarUbicaciones } from './maestros.js';
 import {
-  TIPOS_DE_TAREA, ESTADOS, mandarTarea, listarTareas, cancelarTarea
+  TIPOS_DE_TAREA, ESTADOS, mandarTarea, corregirTarea, listarTareas, cancelarTarea
 } from './tareas.js';
 import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 
@@ -97,10 +97,17 @@ function dibujar(donde, texto) {
           ${t.dejaDarAltas ? ' · <strong>con permiso de dar altas</strong>' : ''}
         </div>
       </span>
+      ${t.estado === 'pendiente'
+        ? `<button class="boton callado chico" data-corregir="${esc(t.tareaId)}">Corregir</button>` : ''}
       ${t.estado === 'pendiente' || t.estado === 'en curso'
         ? `<button class="boton callado chico" data-cancelar="${esc(t.tareaId)}">Cancelar</button>` : ''}
     </div>`).join('');
 
+  // Corregir, no cancelar y mandar de nuevo: dos tareas en la pantalla del
+  // Bro, una cancelada y una buena, confunden más de lo que ayudan.
+  lista.querySelectorAll('[data-corregir]').forEach((b) => {
+    b.onclick = () => nuevaTarea(donde, tareas.find((t) => t.tareaId === b.dataset.corregir));
+  });
   lista.querySelectorAll('[data-cancelar]').forEach((b) => {
     b.onclick = async () => {
       await cancelarTarea(b.dataset.cancelar);
@@ -110,44 +117,50 @@ function dibujar(donde, texto) {
   });
 }
 
-function nuevaTarea(donde) {
+function nuevaTarea(donde, vieja = null) {
   const bros = miembros.filter((m) => m.rol === 'bro' && m.activo !== false);
+  const laFecha = (v) => {
+    const d = v?.toDate ? v.toDate() : (v ? new Date(v) : null);
+    if (!d || Number.isNaN(d.getTime())) return '';
+    const dos = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}T${dos(d.getHours())}:${dos(d.getMinutes())}`;
+  };
   const tapa = hoja(`
-    <h2>Mandar una tarea</h2>
+    <h2>${vieja ? 'Corregir la tarea' : 'Mandar una tarea'}</h2>
     <p class="bajada">
       Una cosa por tarea, dicha como se la dirías parado al lado: "contá el rack 03-12",
       "bajá el pallet P-0004 al muelle". Lo corto se entiende con guantes.
     </p>
     <div class="dos">
       <label class="campo"><span>Qué hay que hacer</span>
-        <select id="tipo">${Object.entries(TIPOS_DE_TAREA).map(([k, v]) => `<option value="${k}">${esc(v)}</option>`).join('')}</select>
+        <select id="tipo">${Object.entries(TIPOS_DE_TAREA).map(([k, v]) => `<option value="${k}" ${vieja?.tipo === k ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select>
       </label>
       <label class="campo"><span>Quién</span>
         <select id="bro">
           <option value="">El que esté libre</option>
-          ${bros.map((m) => `<option value="${esc(String(m.numeroBro))}">Bro ${esc(String(m.numeroBro))} · ${esc(m.nombre || '')}</option>`).join('')}
+          ${bros.map((m) => `<option value="${esc(String(m.numeroBro))}" ${vieja?.paraBro === m.numeroBro ? 'selected' : ''}>Bro ${esc(String(m.numeroBro))} · ${esc(m.nombre || '')}</option>`).join('')}
         </select>
       </label>
     </div>
     <label class="campo"><span>La orden, en una línea</span>
-      <input id="instruccion" placeholder="Bajá el pallet P-0004 al muelle" autofocus>
+      <input id="instruccion" value="${esc(vieja?.instruccion || '')}" placeholder="Bajá el pallet P-0004 al muelle" autofocus>
     </label>
     <div class="dos">
       <label class="campo"><span>Dónde</span>
-        <input id="ubicacion" list="ubis-tarea" placeholder="Una posición" autocomplete="off">
+        <input id="ubicacion" list="ubis-tarea" value="${esc(vieja?.ref?.ubicacion || '')}" placeholder="Una posición" autocomplete="off">
         <datalist id="ubis-tarea">${ubicaciones.map((u) => `<option value="${esc(u.codigo)}">${esc(u.zona || '')}</option>`).join('')}</datalist>
       </label>
       <label class="campo"><span>Qué producto</span>
-        <input id="sku" list="skus-tarea" placeholder="Si es de uno solo" autocomplete="off">
+        <input id="sku" list="skus-tarea" value="${esc(vieja?.ref?.sku || '')}" placeholder="Si es de uno solo" autocomplete="off">
         <datalist id="skus-tarea">${productos.map((p) => `<option value="${esc(p.sku)}">${esc(p.descripcion || '')}</option>`).join('')}</datalist>
       </label>
     </div>
     <div class="dos">
-      <label class="campo"><span>Qué pallet</span><input id="pallet" placeholder="P-0004"></label>
-      <label class="campo"><span>Para cuándo</span><input id="vence" type="datetime-local"></label>
+      <label class="campo"><span>Qué pallet</span><input id="pallet" value="${esc(vieja?.ref?.palletId || '')}" placeholder="P-0004"></label>
+      <label class="campo"><span>Para cuándo</span><input id="vence" type="datetime-local" value="${laFecha(vieja?.vence)}"></label>
     </div>
     <label class="tilde" style="margin-top:4px">
-      <input type="checkbox" id="altas">
+      <input type="checkbox" id="altas" ${vieja?.dejaDarAltas ? 'checked' : ''}>
       Que pueda dar de alta productos o códigos para esta tarea
     </label>
     <p class="al-margen" style="margin:8px 0 0">
@@ -155,7 +168,7 @@ function nuevaTarea(donde) {
       aunque el interruptor general de altas esté apagado.
     </p>
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
-    <button id="guardar" class="boton ancho">Mandarla</button>
+    <button id="guardar" class="boton ancho">${vieja ? 'Guardar la corrección' : 'Mandarla'}</button>
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
 
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
@@ -165,7 +178,7 @@ function nuevaTarea(donde) {
     try {
       const bro = tapa.querySelector('#bro').value;
       const cuando = tapa.querySelector('#vence').value;
-      await mandarTarea({
+      const lo = {
         tipo: tapa.querySelector('#tipo').value,
         paraBro: bro ? Number(bro) : null,
         instruccion: tapa.querySelector('#instruccion').value,
@@ -176,7 +189,8 @@ function nuevaTarea(donde) {
         },
         vence: cuando ? new Date(cuando) : null,
         dejaDarAltas: tapa.querySelector('#altas').checked
-      });
+      };
+      await (vieja ? corregirTarea(vieja.tareaId, lo) : mandarTarea(lo));
       tapa.remove();
       tareas = await listarTareas();
       dibujar(donde, '');

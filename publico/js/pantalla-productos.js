@@ -4,7 +4,7 @@ import { MODULOS } from './nube.js';
 import { listarProductos, guardarProducto, darDeBajaProducto, UNIDADES_BASE } from './maestros.js';
 import { modeloDeProductos, mirarPlanilla, importarProductos, exportarProductos } from './importar.js';
 import { bajarCSV } from './planilla.js';
-import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
 
 let todos = [];
@@ -82,7 +82,7 @@ function editar(p, donde) {
   const base = (p?.presentaciones || []).find((x) => x.esBase) || { nombre: 'Unidad', barcode: '', unidades: 1, esBase: true };
   const otra = (p?.presentaciones || []).find((x) => !x.esBase) || { nombre: '', barcode: '', unidades: null };
 
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>${esAlta ? 'Nuevo producto' : esc(p.descripcion)}</h2>
     <p class="bajada">${esAlta ? 'El SKU que pongas acá no se va a poder cambiar.' : `SKU ${esc(p.sku)}. No se cambia.`}</p>
     ${esAlta ? `<label class="campo"><span>SKU</span><input id="sku" placeholder="CER-473"></label>` : ''}

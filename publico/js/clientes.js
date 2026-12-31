@@ -9,7 +9,7 @@
 
 import {
   db, EMPRESA,
-  doc, getDoc, setDoc, updateDoc, collection, getDocs, query, orderBy, serverTimestamp
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy, limit, serverTimestamp
 } from './nube.js';
 
 const cuales = () => collection(db, 'empresas', EMPRESA.id, 'clientes');
@@ -76,6 +76,21 @@ export async function darDeBajaCliente(id) {
 }
 
 // ------------------------------------------------------------- por planilla
+/**
+ * Borrar un cliente que se cargó por error. El que tiene pedidos no se borra:
+ * se da de baja y deja de ofrecerse, porque sus pedidos lo nombran y un pedido
+ * sin cliente no se puede leer.
+ */
+export async function borrarCliente(id) {
+  const r = await getDocs(query(
+    collection(db, 'empresas', EMPRESA.id, 'pedidos'), where('clienteId', '==', id), limit(1)
+  ));
+  if (!r.empty) {
+    throw new Error('Este cliente ya tiene pedidos, así que no se borra: dale de baja y deja de aparecer en las listas, pero sus pedidos se siguen pudiendo leer.');
+  }
+  await deleteDoc(doc(db, 'empresas', EMPRESA.id, 'clientes', id));
+}
+
 export const COLUMNAS_DE_CLIENTES = [
   { campo: 'clienteId', dice: 'Código', pistas: ['codigo', 'cliente', 'id', 'cuenta'] },
   { campo: 'nombre', dice: 'Nombre', pistas: ['nombre', 'razon', 'razón', 'cliente'] },

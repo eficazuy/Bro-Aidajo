@@ -28,6 +28,7 @@ const afirmar = (ok, que) => { if (ok) bien++; else { mal++; fallas.push(que); }
 
 const valor = (v) => {
   if (v === null) return { nullValue: null };
+  if (v && v.__tiempo) return { timestampValue: new Date().toISOString() };
   if (typeof v === 'boolean') return { booleanValue: v };
   if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
   if (Array.isArray(v)) return { arrayValue: { values: v.map(valor) } };
@@ -298,6 +299,116 @@ try {
   await pc.click('#va');
   afirmar(await hastaQue(async () => await cuantos('importaciones') === 0),
     'no se puede borrar una carga anunciada por error');
+
+  // ================= 13. el detalle no tapa la lista: va al costado
+  //
+  // En una PC abrir una posición tapaba la lista entera, y para mirar la de
+  // al lado había que cerrar, buscar de nuevo y volver a abrir. En un
+  // depósito eso se hace cincuenta veces por día.
+  await pc.click('[data-ir="ubicaciones"]');
+  await pc.waitForSelector('#lista .renglon');
+  await pc.click('#lista .renglon');
+  await pc.waitForSelector('.al-costado .hoja', { timeout: 9000 });
+  afirmar(await pc.isVisible('#lista .renglon'), 'el detalle al costado tapó la lista, que es lo que había que arreglar');
+  const primera = (await pc.textContent('.al-costado h2')).trim();
+  await pc.click('#lista .renglon:nth-child(2)');
+  await hastaQue(async () => (await pc.textContent('.al-costado h2')).trim() !== primera, 20);
+  afirmar((await pc.textContent('.al-costado h2')).trim() !== primera,
+    'tocar otra posición no cambió el costado: hay que cerrar y volver a abrir, que es el paso de más');
+
+  // ================= 14. un inventario abierto por error se cancela
+  //
+  // Faltaba, y era el hueco más caro: cerrarlo exige contar todas las líneas,
+  // así que un inventario de todo el depósito abierto por error no se podía
+  // cerrar nunca. Y si se había abierto con el freno puesto, el depósito
+  // quedaba frenado hasta que alguien se diera cuenta.
+  await sembrar('empresas/empresa/conteos/C-ERROR', { conteoId: 'C-ERROR', depositoId: 'principal',
+    alcance: 'todo', alcanceRef: [], modo: 'ciego', estado: 'abierto', frenar: true, asignadoA: [],
+    abiertoPor: { uid: admin.localId, nombre: 'Laura', numeroBro: null }, lineas: 1,
+    iniciadoEl: { __tiempo: true } });
+  await sembrar('empresas/empresa/conteos/C-ERROR/lineas/MUELLE 1__CER-473', {
+    lineaId: 'MUELLE 1__CER-473', ubicacion: 'MUELLE 1', sku: 'CER-473', palletId: null, loteId: null,
+    esperado: 10, contado: null, diferencia: null, ajustada: false });
+  await sembrar('empresas/empresa/estado/congelado', { activo: true, conteoId: 'C-ERROR', todo: true, ubicaciones: [] });
+
+  await pc.click('[data-ir="conteos"]');
+  await pc.waitForSelector('[data-conteo="C-ERROR"]', { timeout: 9000 });
+  await pc.click('[data-conteo="C-ERROR"]');
+  await pc.waitForSelector('#cancelarconteo', { timeout: 9000 });
+  await pc.click('#cancelarconteo');
+  await pc.waitForSelector('#va');
+  await pc.click('#va');
+  afirmar(await hastaQue(async () => (await leerDoc('empresas/empresa/conteos/C-ERROR'))?.estado === 'cancelado'),
+    'no se puede cancelar un inventario abierto por error');
+  afirmar((await leerDoc('empresas/empresa/estado/congelado'))?.activo === false,
+    'el inventario se canceló pero el depósito quedó frenado por un conteo que ya no existe');
+
+  // El que ya ajustó stock movió cosas firmadas en el libro: ése no se cancela.
+  await sembrar('empresas/empresa/conteos/C-HECHO', { conteoId: 'C-HECHO', depositoId: 'principal',
+    alcance: 'todo', alcanceRef: [], modo: 'ciego', estado: 'ajustado', frenar: false, asignadoA: [],
+    abiertoPor: { uid: admin.localId, nombre: 'Laura', numeroBro: null }, lineas: 0,
+    iniciadoEl: { __tiempo: true } });
+  await pc.click('[data-ir="productos"]');
+  await pc.click('[data-ir="conteos"]');
+  await pc.waitForSelector('[data-conteo="C-HECHO"]', { timeout: 9000 });
+  await pc.click('[data-conteo="C-HECHO"]');
+  await pc.waitForSelector('.hoja', { timeout: 9000 });
+  afirmar(!(await pc.$('#cancelarconteo')),
+    'ofrece cancelar un inventario que ya ajustó stock: lo que se movió está firmado');
+
+  // ================= 15. una tarea mandada mal se corrige
+  await sembrar('empresas/empresa/tareas/T-MALA', { tareaId: 'T-MALA', depositoId: 'principal',
+    tipo: 'mover', paraBro: null, instruccion: 'Bajá el pallet de la 03-12', estado: 'pendiente',
+    ref: { ubicacion: null, palletId: null, sku: null, importacionId: null, conteoId: null },
+    vence: null, dejaDarAltas: false, creadaPor: { uid: admin.localId, nombre: 'Laura', numeroBro: null },
+    cerradaPor: null, cerradaEl: null, cerradaCon: null, creadaEl: { __tiempo: true } });
+  await pc.click('[data-ir="tareas"]');
+  await pc.waitForSelector('[data-corregir="T-MALA"]', { timeout: 9000 });
+  await pc.click('[data-corregir="T-MALA"]');
+  await pc.waitForSelector('#instruccion');
+  afirmar(await pc.inputValue('#instruccion') === 'Bajá el pallet de la 03-12',
+    'corregir una tarea abre la ventana vacía: hay que escribirlo todo de nuevo');
+  await pc.fill('#instruccion', 'Bajá el pallet de la 03-13');
+  await pc.click('#guardar');
+  afirmar(await hastaQue(async () => (await leerDoc('empresas/empresa/tareas/T-MALA'))?.instruccion === 'Bajá el pallet de la 03-13'),
+    'no se puede corregir una tarea mandada con la posición equivocada');
+
+  // La que alguien ya empezó no se corrige: el trabajo hecho era el de la vieja.
+  await fetch(`${FIRESTORE}/empresas/empresa/tareas/T-MALA?updateMask.fieldPaths=estado`, {
+    method: 'PATCH', headers: DUENIO, body: JSON.stringify({ fields: { estado: { stringValue: 'en curso' } } })
+  });
+  await pc.click('[data-ir="productos"]');
+  await pc.click('[data-ir="tareas"]');
+  await pc.waitForSelector('#lista', { timeout: 9000 });
+  await hastaQue(async () => !(await pc.$('[data-corregir="T-MALA"]')), 20);
+  afirmar(!(await pc.$('[data-corregir="T-MALA"]')),
+    'ofrece corregir una tarea que el Bro ya empezó');
+
+  // ================= 16. un cliente cargado por error se borra; uno con pedidos NO
+  await sembrar('empresas/empresa/clientes/ERROR-SA', { clienteId: 'ERROR-SA', nombre: 'Error SA',
+    activo: true, direcciones: [], diasDeEntrega: [], horario: null });
+  await sembrar('empresas/empresa/clientes/CON-PEDIDOS', { clienteId: 'CON-PEDIDOS', nombre: 'Almacén del Centro',
+    activo: true, direcciones: [], diasDeEntrega: [], horario: null });
+  await sembrar('empresas/empresa/pedidos/PED-1', { pedidoId: 'PED-1', depositoId: 'principal',
+    clienteId: 'CON-PEDIDOS', estado: 'borrador', lineas: 0, total: 0 });
+
+  await pc.click('[data-ir="clientes"]');
+  await pc.waitForSelector('[data-editar="ERROR-SA"]', { timeout: 9000 });
+  await pc.click('[data-editar="ERROR-SA"]');
+  await pc.waitForSelector('#borrar', { timeout: 9000 });
+  await pc.click('#borrar');
+  afirmar(await hastaQue(async () => !(await leerDoc('empresas/empresa/clientes/ERROR-SA'))),
+    'no se puede borrar un cliente que se cargó por error');
+
+  await pc.waitForSelector('[data-editar="CON-PEDIDOS"]', { timeout: 9000 });
+  await pc.click('[data-editar="CON-PEDIDOS"]');
+  await pc.waitForSelector('#borrar', { timeout: 9000 });
+  await pc.click('#borrar');
+  await new Promise((r) => setTimeout(r, 1200));
+  afirmar(!!(await leerDoc('empresas/empresa/clientes/CON-PEDIDOS')),
+    'borró un cliente que tiene pedidos: sus pedidos quedan sin poder leerse');
+  afirmar((await pc.textContent('.hoja')).includes('pedidos'),
+    'no explica por qué no se borra un cliente con pedidos');
 
   afirmar(!errores.length, `la consola del navegador tiró errores: ${errores.slice(0, 3).join(' | ')}`);
 } catch (e) {

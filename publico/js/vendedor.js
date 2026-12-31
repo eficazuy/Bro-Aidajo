@@ -33,7 +33,10 @@ let disponible = new Map();
 let pedidos = [];
 
 const plata = (n) => (n === null || n === undefined ? '—' : `$ ${numero(n)}`);
-const nombreDe = (id) => clientes.find((c) => c.clienteId === id)?.nombre || id;
+// El nombre que vale es el que el pedido guardó el día que se hizo.
+const nombreDe = (p) => (typeof p === 'object'
+  ? p.nombreCliente || clientes.find((c) => c.clienteId === p.clienteId)?.nombre || p.clienteId
+  : clientes.find((c) => c.clienteId === p)?.nombre || p);
 
 function puerta(mensaje = '') {
   pantalla.innerHTML = `
@@ -129,7 +132,7 @@ function pintarLista(texto) {
     lista.innerHTML = vacio('Todavía no tomaste ningún pedido. El botón de arriba arma el primero.');
     return;
   }
-  const plano = pedidos.map((p) => ({ ...p, cliente: nombreDe(p.clienteId) }));
+  const plano = pedidos.map((p) => ({ ...p, cliente: nombreDe(p) }));
   const vistos = filtrar(plano, texto, ['pedidoId', 'cliente', 'referencia', 'estado']);
   if (!vistos.length) { lista.innerHTML = vacio('No hay pedidos que digan eso.'); return; }
 
@@ -157,7 +160,7 @@ async function verPedido(id) {
   const cliente = clientes.find((c) => c.clienteId === p.clienteId);
 
   const tapa = hoja(`
-    <h2>Pedido ${esc(String(p.numero))} · ${esc(nombreDe(p.clienteId))}</h2>
+    <h2>Pedido ${esc(String(p.numero))} · ${esc(nombreDe(p))}</h2>
     <p class="bajada">
       ${esc(ESTADOS[p.estado] || p.estado)} · se entrega en ${esc(p.direccionEntrega || 'sin dirección')}
       ${cliente?.condiciones?.horarioRecepcion ? ` · recibe ${esc(cliente.condiciones.horarioRecepcion)}` : ''}

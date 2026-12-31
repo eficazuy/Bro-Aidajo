@@ -9,11 +9,11 @@ import { listarProductos, listarUbicaciones } from './maestros.js';
 import { listarMiembros } from './equipo.js';
 import {
   ALCANCES, ESTADOS, abrirConteo, listarConteos, traerConteo, lineasDelConteo,
-  cerrarConteo, pausarConteo, ajustarLinea, ajustarTodo, pedirRecuentoDe,
+  cerrarConteo, cancelarConteo, pausarConteo, ajustarLinea, ajustarTodo, pedirRecuentoDe,
   queEntraEnElAlcance, resumir, descongelar, queEstaCongelado
 } from './conteos.js';
 import { leerCSV, adivinarColumnas, enFilas, armarCSV, bajarCSV } from './planilla.js';
-import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 
 let conteos = [];
 let productos = [];
@@ -259,7 +259,7 @@ async function verConteo(id, donde) {
   // El título dice QUÉ se contó, no de qué clase es el alcance: el encargado
   // que abre tres inventarios en la semana los distingue por la zona, no por
   // la palabra "zona".
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>${esc(c.alcanceRef?.length ? c.alcanceRef.join(', ') : (ALCANCES[c.alcance] || c.alcance))}</h2>
     <p class="bajada">
       ${esc(ALCANCES[c.alcance] || c.alcance)} · ${esc(ESTADOS[c.estado] || c.estado)} · ${numero(r.contadas)} de ${numero(r.lineas)} líneas contadas ·
@@ -294,10 +294,27 @@ async function verConteo(id, donde) {
       ${c.estado === 'cerrado' && conDiferencia.some((l) => !l.ajustada)
         ? '<button id="ajustar" class="boton">Ajustar el stock con lo contado</button>' : ''}
       <button id="bajar" class="boton callado">Bajar el informe</button>
+      ${c.estado !== 'ajustado' && c.estado !== 'cancelado'
+        ? '<button id="cancelarconteo" class="boton callado peligro">Cancelar el inventario</button>' : ''}
       <button id="cerrar-conteo" class="boton callado">Cerrar</button>
     </div>`, { ancha: true });
 
   tapa.querySelector('#cerrar-conteo').onclick = () => tapa.remove();
+  // Cancelar un inventario que no se va a hacer: suelta el depósito si estaba
+  // frenado, que es la mitad del problema que tenía quedarse sin salida.
+  tapa.querySelector('#cancelarconteo')?.addEventListener('click', async () => {
+    const dicho = tapa.querySelector('#dicho');
+    avisar(dicho, 'Se cancela este inventario. Lo contado hasta ahora queda anotado pero no se ajusta nada, y si el depósito estaba frenado se suelta.', '');
+    dicho.innerHTML += '<div style="margin-top:12px"><button id="va" class="boton">Cancelarlo</button></div>';
+    dicho.querySelector('#va').onclick = async () => {
+      try {
+        await cancelarConteo(id);
+        tapa.remove();
+        conteos = await listarConteos();
+        dibujar(donde, '');
+      } catch (e) { avisar(dicho, e.message, 'malo'); }
+    };
+  });
 
   const refrescar = async () => { tapa.remove(); conteos = await listarConteos(); dibujar(donde, ''); verConteo(id, donde); };
 

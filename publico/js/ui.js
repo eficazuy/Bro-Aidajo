@@ -55,3 +55,45 @@ export function mientrasCarga(donde) {
   botones.forEach((b) => { b.disabled = true; });
   return () => botones.forEach((b) => { b.disabled = false; });
 }
+
+/**
+ * EL DETALLE AL COSTADO, NO ENCIMA.
+ *
+ * En una PC, abrir una posición tapaba la lista entera con una ventana negra,
+ * y para mirar la de al lado había que cerrar, buscar de nuevo y volver a
+ * abrir. En un depósito eso se hace cincuenta veces por día: es la diferencia
+ * entre revisar un rack en dos minutos o en veinte.
+ *
+ * Así que en pantalla ancha el detalle va en una columna al costado y la lista
+ * se queda ahí, viva: se toca otro renglón y el costado cambia. En el celular
+ * y en una pantalla angosta no hay lugar para dos columnas y sigue siendo una
+ * hoja encima, que ahí es lo correcto.
+ *
+ * Por dentro devuelve lo mismo que `hoja()` -un elemento con `.remove()` y el
+ * contenido adentro de un `.hoja`-, así las pantallas y las pruebas no tienen
+ * que saber cuál de las dos les tocó.
+ */
+export function hojaAlCostado(donde, contenido, { ancha = false } = {}) {
+  if (!donde || !matchMedia('(min-width: 1100px)').matches) return hoja(contenido, { ancha });
+
+  let panel = donde.querySelector(':scope > .al-costado');
+  if (!panel) {
+    const izquierda = document.createElement('div');
+    izquierda.className = 'la-lista';
+    while (donde.firstChild) izquierda.appendChild(donde.firstChild);
+    panel = document.createElement('aside');
+    panel.className = 'al-costado';
+    donde.appendChild(izquierda);
+    donde.appendChild(panel);
+    donde.classList.add('con-costado');
+  }
+
+  panel.innerHTML = `<div class="hoja">${contenido}</div>`;
+  panel.scrollIntoView?.({ block: 'nearest' });
+  // Lo que devuelve se comporta como la tapa de una hoja: quien lo tenga puede
+  // sacarlo de la pantalla sin saber dónde terminó dibujado.
+  const tapa = panel.firstElementChild;
+  const sacar = () => { panel.innerHTML = ''; };
+  tapa.remove = sacar;
+  return tapa;
+}

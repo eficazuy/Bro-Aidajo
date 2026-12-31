@@ -62,7 +62,8 @@ export const ESTADOS = {
   abierto: 'Contando',
   pausado: 'Pausado',
   cerrado: 'Contado, falta resolver las diferencias',
-  ajustado: 'Cerrado y ajustado'
+  ajustado: 'Cerrado y ajustado',
+  cancelado: 'Cancelado, no se contó'
 };
 
 const firma = () => {
@@ -471,6 +472,38 @@ export async function cerrarConteo(id) {
 }
 
 /** Pausar es soltar el depósito: nadie frena un rack mientras el equipo almuerza. */
+/**
+ * CANCELAR UN INVENTARIO QUE NO SE VA A HACER.
+ *
+ * Faltaba, y es el hueco más caro de los que quedaban: un inventario abierto
+ * por error sobre todo el depósito no se podía cerrar nunca, porque cerrarlo
+ * exige contar todas las líneas. Y si se había abierto con el freno puesto,
+ * el depósito quedaba frenado hasta que alguien se diera cuenta.
+ *
+ * Se cancela el que todavía no ajustó nada. El que ya ajustó movió stock
+ * firmado y ése no se cancela: ya pasó.
+ */
+export async function cancelarConteo(id) {
+  const c = await traerConteo(id);
+  if (c.estado === 'ajustado') {
+    throw new Error('Este inventario ya ajustó stock. No se cancela: lo que se movió está firmado en el libro.');
+  }
+  const todas = await lineasDelConteo(id);
+  const yaAjustadas = todas.filter((l) => l.ajustada).length;
+  if (yaAjustadas) {
+    throw new Error(`Este inventario ya ajustó ${yaAjustadas} ${yaAjustadas === 1 ? 'línea' : 'líneas'}. Terminá de resolver las otras: lo que ya se movió no se deshace cancelando.`);
+  }
+  // Soltar el depósito es parte de cancelar: si el freno quedara puesto, nadie
+  // podría trabajar por un inventario que ya no existe.
+  await descongelar(id);
+  await updateDoc(cual(id), {
+    estado: 'cancelado',
+    canceladoPor: firma(),
+    canceladoEl: serverTimestamp(),
+    tocado: serverTimestamp()
+  });
+}
+
 export async function pausarConteo(id, pausado = true) {
   const c = await traerConteo(id);
   if (c.frenado) {

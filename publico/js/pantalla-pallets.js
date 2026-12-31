@@ -10,7 +10,7 @@ import {
 import { loteDe, SIN_LOTE } from './stock.js';
 import { dibujar as dibujarQR } from './qr.js';
 import { campoConLista, exigir, opcional, loQueEligio } from './elegir.js';
-import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 
 let pallets = [];
 let productos = [];
@@ -203,7 +203,7 @@ async function verPallet(palletId, donde) {
     ? t.toDate().toLocaleString('es-UY', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
     : '—');
 
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>${esc(palletId)}</h2>
     <p class="bajada">
       ${esc(DICEN[p.estado] || p.estado)}${p.ubicacion ? ` en <strong>${esc(p.ubicacion)}</strong>` : ''}.
@@ -231,12 +231,14 @@ async function verPallet(palletId, donde) {
         </select>
       </label>
       <button id="subir" class="boton ancho">Subirle mercadería</button>
-      <button id="mover" class="boton callado ancho" style="margin-top:10px">Moverlo a otra posición</button>
-      <button id="etiqueta" class="boton callado ancho" style="margin-top:10px">Ver la etiqueta</button>
-      <button id="estado" class="boton callado ancho" style="margin-top:10px">${p.estado === 'abierto' ? 'Cerrarlo' : 'Abrirlo para seguir cargando'}</button>
-      ${lineas.length
-        ? '<button id="desarmar" class="boton callado ancho" style="margin-top:10px">Desarmarlo del todo</button>'
-        : '<button id="borrar" class="boton callado ancho peligro" style="margin-top:10px">Borrarlo: nunca tuvo nada</button>'}` : ''}
+      <div class="acciones-chicas">
+        <button id="mover" class="boton callado">Moverlo</button>
+        <button id="etiqueta" class="boton callado">Etiqueta</button>
+        <button id="estado" class="boton callado">${p.estado === 'abierto' ? 'Cerrarlo' : 'Abrirlo'}</button>
+        ${lineas.length
+          ? '<button id="desarmar" class="boton callado">Desarmarlo</button>'
+          : '<button id="borrar" class="boton callado peligro">Borrarlo</button>'}
+      </div>` : ''}
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="cerrarhoja" class="boton callado ancho" style="margin-top:10px">Cerrar</button>`, { ancha: true });
 

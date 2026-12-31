@@ -14,7 +14,7 @@ import {
 } from './importaciones.js';
 import { leerCSV, adivinarColumnas, enFilas, numeroDe, armarCSV, bajarCSV } from './planilla.js';
 import { campoConLista, exigir } from './elegir.js';
-import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 
 let cargas = [];
 let productos = [];
@@ -184,7 +184,7 @@ async function verCarga(id, donde) {
       </div>`;
   };
 
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>${esc(c.proveedor)}</h2>
     <p class="bajada">
       ${esc(ESTADOS[c.estado] || c.estado)}. Es una ${esc(c.tipo)}${c.referencia?.remito ? `, remito ${esc(c.referencia.remito)}` : ''}${c.referencia?.contenedor ? `, contenedor ${esc(c.referencia.contenedor)}` : ''}.

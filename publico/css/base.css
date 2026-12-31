@@ -69,7 +69,17 @@ p { margin: 0; }
   backdrop-filter: blur(14px);
   z-index: 20;
 }
-.barra .crece { flex: 1; }
+.barra .crece { flex: 0 0 8px; }
+
+/* Una fila de acciones secundarias, para que el detalle no sea una torre de
+   botones iguales donde el importante no se distingue de los otros cinco. */
+.acciones-chicas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.acciones-chicas .boton { flex: 1 1 auto; min-height: 44px; padding: 0 14px; font-size: 15px; }
 
 /* ---------------------------------------------------------------- tarjetas */
 .tarjeta {
@@ -231,7 +241,18 @@ p { margin: 0; }
   display: flex;
   gap: 6px;
   margin-left: 34px;
+  /* Que la barra le deje a la navegación todo el lugar que sobra, y que la
+     navegación se achique en vez de empujar al nombre y a Salir fuera de la
+     pantalla. */
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Doce pantallas no entran a lo ancho de una laptop, y partidas en dos
+     renglones la barra crece y empuja todo. Se corren de costado. */
+  overflow-x: auto;
+  scrollbar-width: none;
 }
+.nav::-webkit-scrollbar { display: none; }
+.nav button { white-space: nowrap; }
 .nav button {
   appearance: none;
   background: none;
@@ -546,4 +567,27 @@ select, input[type='date'] {
   }
   .renglon { padding: 16px; gap: 14px; }
   .numero { min-width: 52px; height: 52px; }
+}
+
+/* ------------------------------- la lista y el detalle, uno al lado del otro */
+.con-costado {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
+  gap: 28px;
+  align-items: start;
+}
+/* El costado se queda quieto mientras la lista se desplaza, y si el detalle
+   es largo se desplaza ADENTRO: si no, el título del que estás mirando se va
+   para arriba y quedás viendo campos sueltos sin saber de qué son. */
+.con-costado > .al-costado {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100vh - 108px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+/* Adentro del costado la hoja no flota: es una columna más de la pantalla. */
+.con-costado > .al-costado .hoja { margin: 0; max-width: none; }
+@media (max-width: 1099px) {
+  .con-costado { display: block; }
 }

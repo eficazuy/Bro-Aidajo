@@ -369,8 +369,11 @@ service cloud.firestore {
       match /clientes/{cliente} {
         allow read: if soyDe(empresa);
         allow create, update: if soyAdmin(empresa);
-        allow delete: if false; // dar de baja es un campo: hay pedidos viejos
-                               // que nombran a este cliente
+        // Borrar al que se cargó por error ya no rompe nada: desde ahora el
+        // pedido guarda el NOMBRE del cliente, no sólo su código, así que un
+        // pedido viejo se lee igual aunque el cliente no esté más. La app
+        // igual se niega a borrar uno que tenga pedidos, y lo da de baja.
+        allow delete: if soyAdmin(empresa);
       }
 
       match /pedidos/{pedido} {

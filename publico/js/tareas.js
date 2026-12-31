@@ -95,6 +95,49 @@ export async function cancelarTarea(id) {
   });
 }
 
+/**
+ * CORREGIR UNA TAREA YA MANDADA, mientras nadie la tocó.
+ *
+ * Se manda "bajá 20 cajas de la 03-12" y era la 03-13, o había que mandársela
+ * a otro. Cancelar y mandar de nuevo deja dos tareas en la pantalla del Bro,
+ * y la vieja cancelada confunde más que ayudar.
+ *
+ * Sólo mientras está abierta y nadie empezó: una tarea que ya se empezó a
+ * cumplir no se edita, porque el trabajo que se hizo era el de la tarea vieja.
+ */
+export async function corregirTarea(id, cambios) {
+  const d = await getDoc(cual(id));
+  if (!d.exists()) throw new Error('No existe esa tarea.');
+  const t = d.data();
+  if (t.estado === 'en curso') throw new Error('Alguien ya empezó esta tarea. Cancelala y mandá una nueva: el trabajo que se hizo era el de la vieja.');
+  if (t.estado !== 'pendiente') throw new Error(`Esta tarea está ${ESTADOS[t.estado] || t.estado}: ya no se corrige.`);
+  if (cambios.tipo && !TIPOS_DE_TAREA[cambios.tipo]) throw new Error('Elegí qué hay que hacer.');
+  if ('instruccion' in cambios && !String(cambios.instruccion || '').trim()) {
+    throw new Error('Escribí qué hay que hacer, en una línea.');
+  }
+  const limpio = {};
+  for (const campo of ['tipo', 'paraBro', 'instruccion', 'vence', 'dejaDarAltas']) {
+    if (campo in cambios) limpio[campo] = cambios[campo];
+  }
+  if ('instruccion' in limpio) limpio.instruccion = String(limpio.instruccion).trim();
+  if (cambios.ref) {
+    limpio.ref = {
+      ubicacion: cambios.ref.ubicacion || null,
+      palletId: cambios.ref.palletId || null,
+      sku: cambios.ref.sku || null,
+      importacionId: cambios.ref.importacionId ?? t.ref?.importacionId ?? null,
+      conteoId: cambios.ref.conteoId ?? t.ref?.conteoId ?? null
+    };
+  }
+  if (!Object.keys(limpio).length) return;
+  // Queda anotado que se corrigió y quién: una tarea que cambió entre que se
+  // mandó y se hizo tiene que poder explicarse después.
+  limpio.corregidaPor = firma();
+  limpio.corregidaEl = serverTimestamp();
+  limpio.tocado = serverTimestamp();
+  await updateDoc(cual(id), limpio);
+}
+
 /** A mano se cierra SÓLO lo que no deja rastro en el stock. */
 export async function cerrarAMano(id) {
   const d = await getDoc(cual(id));

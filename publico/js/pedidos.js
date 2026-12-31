@@ -28,6 +28,7 @@ import {
 import { quienSoy } from './sesion.js';
 import { existencias, registrarMovimiento, llaveDeExistencia, SIN_PALLET, SIN_LOTE } from './stock.js';
 import { listarUbicaciones } from './maestros.js';
+import { traerCliente } from './clientes.js';
 
 export const ESTADOS = {
   borrador: 'Borrador',
@@ -71,6 +72,11 @@ export async function crearPedido({
 }) {
   if (!MODULOS.pedidos) throw new Error('El módulo de pedidos está apagado.');
   if (!clienteId) throw new Error('Falta el cliente.');
+  // El NOMBRE del cliente queda escrito en el pedido, no sólo su código: un
+  // pedido tiene que poder leerse dentro de dos años aunque el cliente ya no
+  // esté en la lista, y el nombre del día del pedido es el que vale si la
+  // empresa después cambia de razón social.
+  const elCliente = await traerCliente(clienteId).catch(() => null);
   if (!direccionEntrega) throw new Error('Falta a cuál de sus direcciones se entrega.');
 
   const n = await numeroNuevo();
@@ -80,6 +86,7 @@ export async function crearPedido({
     numero: n,
     depositoId: EMPRESA.deposito,
     clienteId,
+    nombreCliente: elCliente?.nombre || null,
     direccionEntrega,
     referencia: referencia || null,
     estado: 'borrador',

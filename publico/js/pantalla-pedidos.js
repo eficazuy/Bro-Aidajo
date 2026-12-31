@@ -14,7 +14,7 @@ import {
 } from './pedidos.js';
 import { listarMiembros } from './equipo.js';
 import { quienSoy } from './sesion.js';
-import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 
 let pedidos = [];
 let clientes = [];
@@ -27,7 +27,12 @@ const plata = (n) => (n === null || n === undefined ? '—' : `$ ${numero(n)}`);
 const fecha = (t) => (t?.toDate
   ? t.toDate().toLocaleDateString('es-UY', { day: '2-digit', month: '2-digit' })
   : '—');
-const nombreDe = (id) => clientes.find((c) => c.clienteId === id)?.nombre || id;
+// El nombre que vale es el que el pedido se guardó el día que se hizo. La
+// lista de clientes es sólo el respaldo, por los pedidos viejos que no lo
+// tienen anotado.
+const nombreDe = (p) => (typeof p === 'object'
+  ? p.nombreCliente || clientes.find((c) => c.clienteId === p.clienteId)?.nombre || p.clienteId
+  : clientes.find((c) => c.clienteId === p)?.nombre || p);
 
 export async function pintarPedidos(donde, quienSoyYo) {
   yo = quienSoyYo || quienSoy.cache || { rol: 'admin' };
@@ -76,7 +81,7 @@ function dibujar(donde, texto) {
     lista.innerHTML = vacio('Todavía no hay pedidos. El primero lo podés armar vos o puede entrar por un vendedor.');
     return;
   }
-  const plano = pedidos.map((p) => ({ ...p, cliente: nombreDe(p.clienteId) }));
+  const plano = pedidos.map((p) => ({ ...p, cliente: nombreDe(p) }));
   const vistos = filtrar(plano, texto, ['pedidoId', 'cliente', 'referencia', 'estado']);
   if (!vistos.length) { lista.innerHTML = vacio('No hay pedidos que digan eso.'); return; }
 
@@ -108,8 +113,8 @@ async function verPedido(id, donde) {
   const puede = quienPuedeEditar(p, yo);
   const cliente = clientes.find((c) => c.clienteId === p.clienteId);
 
-  const tapa = hoja(`
-    <h2>Pedido ${esc(String(p.numero))} · ${esc(nombreDe(p.clienteId))}</h2>
+  const tapa = hojaAlCostado(donde, `
+    <h2>Pedido ${esc(String(p.numero))} · ${esc(nombreDe(p))}</h2>
     <p class="bajada">
       ${esc(ESTADOS[p.estado] || p.estado)} · entrega en ${esc(p.direccionEntrega || 'sin dirección')}
       ${p.referencia ? ` · su orden de compra ${esc(p.referencia)}` : ''}

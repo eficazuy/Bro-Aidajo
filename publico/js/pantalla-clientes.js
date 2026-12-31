@@ -1,9 +1,9 @@
 // El maestro de clientes, desde el tablero del admin.
 
-import { listarClientes, guardarCliente, darDeBajaCliente, partirDirecciones } from './clientes.js';
+import { listarClientes, guardarCliente, darDeBajaCliente, borrarCliente, partirDirecciones } from './clientes.js';
 import { modeloDeClientes, mirarPlanilla, importarClientes, exportarClientes } from './importar.js';
 import { bajarCSV } from './planilla.js';
-import { esc, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
+import { esc, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
 
 let todos = [];
@@ -75,7 +75,7 @@ function dibujar(donde, texto) {
 
 function editar(cliente, donde) {
   const esAlta = !cliente;
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>${esAlta ? 'Nuevo cliente' : esc(cliente.nombre)}</h2>
     <div class="dos">
       <label class="campo"><span>Código</span>
@@ -102,10 +102,23 @@ function editar(cliente, donde) {
     </p>
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">${esAlta ? 'Crear el cliente' : 'Guardar'}</button>
-    ${esAlta ? '' : '<button id="baja" class="boton callado ancho" style="margin-top:10px">Dar de baja</button>'}
+    ${esAlta ? '' : `
+      <div class="acciones-chicas">
+        <button id="baja" class="boton callado">Dar de baja</button>
+        <button id="borrar" class="boton callado peligro">Borrarlo</button>
+      </div>`}
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
 
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
+  // Borrar es para el que se cargó por error; el que ya tiene pedidos se da
+  // de baja, porque sus pedidos lo nombran y un pedido sin cliente no se lee.
+  tapa.querySelector('#borrar')?.addEventListener('click', async () => {
+    try {
+      await borrarCliente(cliente.clienteId);
+      tapa.remove();
+      pintarClientes(donde);
+    } catch (e) { avisar(tapa.querySelector('#dicho'), e.message, 'malo'); }
+  });
   tapa.querySelector('#baja')?.addEventListener('click', async () => {
     await darDeBajaCliente(cliente.clienteId);
     tapa.remove();

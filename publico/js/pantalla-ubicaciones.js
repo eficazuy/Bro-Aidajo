@@ -7,7 +7,7 @@ import {
 } from './maestros.js';
 import { modeloDeUbicaciones, mirarPlanilla, importarUbicaciones, exportarUbicaciones } from './importar.js';
 import { bajarCSV } from './planilla.js';
-import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 import { dibujar as dibujarQR } from './qr.js';
 import { direccionDeUbicacion } from './buscar.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
@@ -101,7 +101,7 @@ function dibujar(donde, texto) {
 
 function editar(u, donde) {
   const esAlta = !u;
-  const tapa = hoja(`
+  const tapa = hojaAlCostado(donde, `
     <h2>${esAlta ? 'Nueva posición' : esc(u.codigo)}</h2>
     <p class="bajada">Si decís que ese lugar existe, existe. Lo único que no entra es un nombre de más de 24 caracteres, porque no entra en una etiqueta.</p>
     <label class="interruptor" style="margin-bottom:14px">
