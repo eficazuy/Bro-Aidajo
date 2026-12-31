@@ -11,6 +11,7 @@ import {
   db, EMPRESA,
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy, limit, serverTimestamp
 } from './nube.js';
+import { sinBarras } from './maestros.js';
 
 const cuales = () => collection(db, 'empresas', EMPRESA.id, 'clientes');
 const cual = (id) => doc(db, 'empresas', EMPRESA.id, 'clientes', id);
@@ -19,7 +20,9 @@ const cual = (id) => doc(db, 'empresas', EMPRESA.id, 'clientes', id);
 export const limpiarId = (t) => String(t || '').trim().toUpperCase().replace(/\s+/g, '-');
 
 export function revisarCliente(c) {
-  const id = limpiarId(c.clienteId);
+  // La barra parte el nombre del documento en carpetas: el cliente se guardaría
+  // donde después ninguna pantalla lo busca.
+  const id = sinBarras(limpiarId(c.clienteId), 'El código de un cliente');
   if (!id) throw new Error('Falta el código del cliente.');
   if (!String(c.nombre || '').trim()) throw new Error('Falta el nombre.');
   if (!(c.direcciones || []).length) {
@@ -70,9 +73,32 @@ export async function traerCliente(id) {
   return d.exists() ? { ...d.data(), clienteId: d.id } : null;
 }
 
-/** Dar de baja no borra: hay pedidos viejos que lo nombran. */
-export async function darDeBajaCliente(id) {
-  await updateDoc(cual(id), { activo: false, tocado: serverTimestamp() });
+/**
+ * Dar de baja no borra: hay pedidos viejos que lo nombran.
+ *
+ * Y pide motivo, por lo mismo que en productos: dentro de seis meses, el que
+ * abra la ficha y vea un cliente apagado va a querer saber por qué, y "me
+ * parece que dejó de comprar" no es una respuesta. No se frena por pedidos
+ * abiertos -eso sería dejar al encargado sin poder apagar a alguien que entró
+ * en concurso-, pero se avisa cuántos quedan.
+ */
+export async function darDeBajaCliente(id, { motivo = '' } = {}) {
+  if (!String(motivo || '').trim()) {
+    throw new Error('Decí por qué se da de baja: el que lea la ficha más adelante va a querer saberlo.');
+  }
+  const abiertos = await getDocs(query(
+    collection(db, 'empresas', EMPRESA.id, 'pedidos'),
+    where('clienteId', '==', id), where('estado', 'in', ['borrador', 'confirmado', 'en preparación', 'preparado'])
+  ));
+  await updateDoc(cual(id), {
+    activo: false, motivoDeBaja: String(motivo).trim(), bajaEl: serverTimestamp(), tocado: serverTimestamp()
+  });
+  return { pedidosAbiertos: abiertos.size };
+}
+
+/** Lo que se apagó por error vuelve. */
+export async function volverAActivarCliente(id) {
+  await updateDoc(cual(id), { activo: true, motivoDeBaja: null, bajaEl: null, tocado: serverTimestamp() });
 }
 
 // ------------------------------------------------------------- por planilla

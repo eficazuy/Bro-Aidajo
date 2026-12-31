@@ -1034,3 +1034,92 @@ body:has(.tablero)::before, body:has(.tablero)::after, body:has(.portada-pc)::be
 .pagina-bro .renglon, .pagina-bro .tarjeta, .pagina-bro .aviso, .pagina-bro .hoja {
   backdrop-filter: blur(16px);
 }
+
+/* ===================================================== la ficha de un producto
+   LA FICHA ES UNA PANTALLA. Con la ficha completa -identificación, embalajes,
+   almacenamiento, lote, reposición y precio- el formulario mide más de mil
+   pixeles de alto: en un panel al costado, el botón de guardar queda abajo de
+   todo y el que la llenó no sabe si quedó guardada. Acá el encabezado se pega
+   arriba y el botón viaja con él. */
+.ficha-encabezado {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 14px 0 16px;
+  margin-bottom: 4px;
+  background: var(--fondo);
+  border-bottom: 1px solid var(--borde);
+}
+.ficha-quien { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 240px; }
+.ficha-quien h1 { font-size: 24px; margin: 0; }
+.ficha-foto {
+  flex: none;
+  width: 56px; height: 56px;
+  display: grid; place-items: center;
+  border-radius: 16px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  font-weight: 700;
+  overflow: hidden;
+}
+.ficha-foto img { width: 100%; height: 100%; object-fit: cover; }
+.ficha-cifras { display: flex; gap: 22px; }
+.ficha-cifras .dato { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.ficha-cifras .rotulo { color: var(--tinta-suave); font-size: 13px; }
+.ficha-cuerpo { display: flex; flex-direction: column; gap: 18px; padding-bottom: 40px; }
+.ficha-cuerpo h3 { margin: 0 0 14px; font-size: 17px; }
+
+/* Solapas: la ficha, dónde está la mercadería y qué pasó con ella. */
+.solapas { display: flex; gap: 6px; margin: 16px 0 18px; flex-wrap: wrap; }
+.solapas button {
+  border: 1px solid var(--borde);
+  background: transparent;
+  color: var(--tinta-suave);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.solapas button[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: #fff; }
+.solapas button:disabled { opacity: .4; cursor: default; }
+
+/* Filtros de lista: estaban escondidos adentro del buscador, así que lo dado
+   de baja sólo aparecía si uno adivinaba qué escribir. */
+.filtros { display: flex; gap: 6px; flex-wrap: wrap; }
+.pildora {
+  border: 1px solid var(--borde);
+  background: transparent;
+  color: var(--tinta-suave);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pildora[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: #fff; }
+button.tarjeta.cifra { text-align: left; font: inherit; cursor: pointer; }
+button.tarjeta.cifra[aria-pressed="true"] { border-color: var(--acento); }
+
+.tres { display: flex; gap: 14px; }
+.tres .campo { flex: 1; }
+@media (max-width: 720px) { .tres { flex-direction: column; gap: 0; } }
+
+/* Lo dado de baja se muestra, atenuado y con su etiqueta: esconderlo es lo que
+   hacía que nadie supiera que estaba. */
+.renglon.apagado { opacity: .55; }
+.renglon .nombre .etiqueta {
+  display: inline-block;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 999px;
+  padding: 1px 9px;
+  margin-left: 8px;
+  color: var(--tinta-suave);
+}

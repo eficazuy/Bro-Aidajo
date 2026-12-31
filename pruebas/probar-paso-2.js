@@ -154,11 +154,18 @@ try {
   await pc.fill('#sku', 'cer-473');            // en minúscula a propósito
   await pc.fill('#descripcion', 'Cerveza rubia 473 cc');
   await pc.fill('#barcode', '7730123456789');
-  await pc.fill('#presentacion', 'Caja x12');
-  await pc.fill('#barcodePres', '17730123456786');
-  await pc.fill('#unidades', '12');
+  // La ficha ahora admite varios niveles de embalaje, así que cada uno lleva
+  // su número: el primero es emb-*-0.
+  await pc.fill('#emb-nombre-0', 'Caja x12');
+  await pc.fill('#emb-barcode-0', '17730123456786');
+  await pc.fill('#emb-unidades-0', '12');
   await pc.click('#guardar');
-  await pc.waitForSelector('#lista .renglon');
+  // Al guardar un alta se queda en la ficha recién creada, que es donde uno
+  // sigue completando: la lista es el paso de atrás.
+  // No alcanza con que haya un encabezado -el alta también tiene uno-: hay que
+  // esperar al encabezado DE ESTE producto, que es lo que dice que terminó.
+  await pc.waitForFunction(() => document.querySelector('.ficha-quien')?.textContent.includes('CER-473'),
+    null, { timeout: 15000 });
 
   const cer = await leerDoc('empresas/empresa/productos/CER-473');
   afirmar(!!cer, 'el SKU no se guardó en mayúsculas: cer-473 y CER-473 serían dos productos distintos');
@@ -170,6 +177,10 @@ try {
   afirmar(dun?.unidades?.integerValue === '12', 'el código de la caja no sabe que trae 12 unidades');
 
   // ------------------------------------------- 3. el mismo SKU no entra dos veces
+  // Guardar deja abierta la ficha del producto, que es donde uno quiere
+  // quedarse: para cargar otro hay que volver a la lista.
+  await pc.click('#volver');
+  await pc.waitForSelector('#nuevo');
   await pc.click('#nuevo');
   await pc.waitForSelector('#sku');
   await pc.fill('#sku', 'CER-473');
@@ -199,7 +210,10 @@ try {
     'el producto con el código de barras de otro quedó guardado igual');
   afirmar((await leerDoc('empresas/empresa/barcodes/7730123456789'))?.ref?.stringValue === 'CER-473',
     'el código de barras cambió de dueño');
-  await pc.click('#cerrar');
+  // La ficha no es una ventanita que se cierra: es una pantalla, y de una
+  // pantalla se vuelve.
+  await pc.click('#cancelar');
+  await pc.waitForSelector('#nuevo');
 
   // --------------------------------------------- 5. la planilla, con trampas
   await pc.click('#importar');

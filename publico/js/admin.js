@@ -228,17 +228,35 @@ async function tablero() {
   $('#salir').onclick = () => salir();
   pantalla.querySelectorAll('[data-ir]').forEach((b) => { b.onclick = () => ir(b.dataset.ir); });
   await ir(location.hash.replace('#', '') || 'hoy');
+  // El botón de atrás del navegador vuelve de la ficha a la lista, que es lo
+  // que cualquiera espera.
+  window.addEventListener('hashchange', () => {
+    const quiere = location.hash.replace('#', '');
+    if (quiere && quiere !== ultimoHash) ir(quiere);
+  });
 }
 
 let soltarLoAnterior = null;
+let ultimoHash = '';
 
-async function ir(id) {
+/**
+ * LA FICHA TIENE SU PROPIA DIRECCIÓN.
+ *
+ * El hash puede traer un argumento después de la barra -productos/CER-473-, y
+ * la pantalla lo recibe. Sin esto, abrir una ficha no se podía compartir, el
+ * botón de atrás del navegador salía del módulo entero, y guardar volvía a la
+ * lista perdiendo el lugar donde uno estaba.
+ */
+async function ir(entero) {
+  const [id, ...resto] = String(entero || '').split('/');
+  const arg = resto.length ? decodeURIComponent(resto.join('/')) : null;
   // Una pantalla que mira algo en vivo lo tiene que soltar al irse: si no, el
   // tablero sigue escuchando por detrás de todas las que se abran después.
   if (soltarLoAnterior) { try { soltarLoAnterior(); } catch { /* ya estaba suelto */ } soltarLoAnterior = null; }
 
   const cual = PANTALLAS.find((p) => p.id === id) || PANTALLAS[0];
-  location.hash = cual.id;
+  location.hash = arg ? `${cual.id}/${encodeURIComponent(arg)}` : cual.id;
+  ultimoHash = location.hash.replace('#', '');
   ponerFondo(cual.id);
   pantalla.querySelectorAll('[data-ir]').forEach((b) => {
     b.setAttribute('aria-current', String(b.dataset.ir === cual.id));
@@ -258,10 +276,10 @@ async function ir(id) {
   const pintarla = await cual.traer();
   // Si mientras cargaba el archivo la persona se fue a otra pantalla, ésta ya
   // no va: dibujarla sería pisar la que eligió después.
-  if (location.hash.replace('#', '') !== cual.id) return;
+  if (location.hash.replace('#', '').split('/')[0] !== cual.id) return;
   main.innerHTML = '';
   main.appendChild(donde);
-  const soltar = await pintarla(donde);
+  const soltar = await pintarla(donde, arg);
   if (typeof soltar === 'function') soltarLoAnterior = soltar;
 }
 

@@ -274,8 +274,17 @@ service cloud.firestore {
       // ------------------------------------------------------------- maestros
       match /productos/{sku} {
         allow read: if soyDe(empresa);
-        allow create, update: if puedeDarAltas(empresa)
-          || (soyBro(empresa) && meLoPidieronPorTarea(empresa));
+        // UNA BAJA SIN MOTIVO NO ENTRA, Y ESO SE FRENA ACÁ.
+        //
+        // La pantalla pide el porqué, pero esconder un campo no es un control:
+        // el que entra por otra puerta -la planilla, una tarea, la consola-
+        // apagaría el producto y dentro de seis meses nadie sabría por qué.
+        // El motivo viaja con la baja o la baja no se escribe.
+        allow create, update: if (puedeDarAltas(empresa)
+            || (soyBro(empresa) && meLoPidieronPorTarea(empresa)))
+          && (request.resource.data.get('activo', true) == true
+            || request.resource.data.get('motivoDeBaja', '') is string
+              && request.resource.data.get('motivoDeBaja', '').size() > 0);
         allow delete: if false; // dar de baja es un campo, no un borrado: hay
                                 // movimientos viejos que nombran este SKU
       }
@@ -286,7 +295,13 @@ service cloud.firestore {
         // tenga un solo dueño: no hace falta ninguna regla para eso.
         allow create: if puedeDarAltas(empresa)
           || (soyBro(empresa) && meLoPidieronPorTarea(empresa));
-        allow update, delete: if soyAdmin(empresa);
+        // BORRAR ACÁ ES LIBERAR UN CÓDIGO, no perder un dato: el documento sólo
+        // dice de quién es ese código de barras. Lo libera el que da de baja el
+        // producto, que es el mismo que puede dar altas; si lo pudiera sólo un
+        // admin, la baja quedaría a medias -el producto apagado y su código
+        // todavía tomado- y nadie se enteraría.
+        allow update: if soyAdmin(empresa);
+        allow delete: if puedeDarAltas(empresa);
       }
 
       match /ubicaciones/{codigo} {
@@ -416,7 +431,12 @@ service cloud.firestore {
       // tres veces con tres códigos distintos.
       match /clientes/{cliente} {
         allow read: if soyDe(empresa);
-        allow create, update: if soyAdmin(empresa);
+        // Lo mismo que en productos: apagar a un cliente sin decir por qué deja
+        // una ficha muda que nadie puede explicar después.
+        allow create, update: if soyAdmin(empresa)
+          && (request.resource.data.get('activo', true) == true
+            || request.resource.data.get('motivoDeBaja', '') is string
+              && request.resource.data.get('motivoDeBaja', '').size() > 0);
         // Borrar al que se cargó por error ya no rompe nada: desde ahora el
         // pedido guarda el NOMBRE del cliente, no sólo su código, así que un
         // pedido viejo se lee igual aunque el cliente no esté más. La app

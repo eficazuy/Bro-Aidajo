@@ -31,7 +31,14 @@ const COLUMNAS_PRODUCTO = [
   { campo: 'controlaVencimiento', rotulo: 'Lleva vencimiento', palabras: ['controla_vencimiento', 'vencimiento', 'vence'] },
   { campo: 'peso', rotulo: 'Peso', palabras: ['peso_kg', 'peso'] },
   { campo: 'stockMinimo', rotulo: 'Stock mínimo', palabras: ['stock_minimo', 'minimo'] },
-  { campo: 'precio', rotulo: 'Precio', palabras: ['precio', 'importe'] }
+  { campo: 'precio', rotulo: 'Precio', palabras: ['precio', 'importe'] },
+  { campo: 'marca', rotulo: 'Marca', palabras: ['marca'] },
+  { campo: 'familia', rotulo: 'Familia', palabras: ['familia', 'rubro', 'categoria'] },
+  { campo: 'proveedor', rotulo: 'Proveedor', palabras: ['proveedor'] },
+  // SIN ESTA COLUMNA, LA PLANILLA NO CAMBIA EL ESTADO DE NADIE. Bajar el
+  // maestro y volver a subirlo resucitaba a todos los dados de baja, en
+  // silencio y de a cientos.
+  { campo: 'estado', rotulo: 'Estado', palabras: ['estado', 'activo', 'baja'] }
 ];
 
 const COLUMNAS_UBICACION = [
@@ -66,13 +73,13 @@ const siNo = (t) => /^(si|sí|s|yes|y|1|true|x|verdadero)$/i.test(String(t || ''
 
 // ------------------------------------------------------- los archivos modelo
 export function modeloDeProductos() {
-  const enc = ['sku', 'descripcion', 'unidad_base', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo'];
+  const enc = ['sku', 'descripcion', 'unidad_base', 'marca', 'familia', 'proveedor', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo', 'estado'];
   if (MODULOS.lotes) enc.push('controla_lote', 'controla_vencimiento');
   if (MODULOS.precios) enc.push('precio');
 
   const ejemplo = [
-    { sku: 'CER-473', descripcion: 'Cerveza rubia 473 cc', unidad_base: 'UN', codigo_barras: '7730123456789', presentacion: 'Caja x12', codigo_barras_presentacion: '17730123456786', unidades_por_presentacion: 12, peso_kg: 0.5, stock_minimo: 240, controla_lote: 'si', controla_vencimiento: 'si', precio: 48 },
-    { sku: 'AGU-2L', descripcion: 'Agua sin gas 2 L', unidad_base: 'UN', codigo_barras: '7730987654321', presentacion: 'Pack x6', codigo_barras_presentacion: '', unidades_por_presentacion: 6, peso_kg: 2, stock_minimo: '', controla_lote: 'no', controla_vencimiento: 'si', precio: 62 }
+    { sku: 'CER-473', descripcion: 'Cerveza rubia 473 cc', unidad_base: 'UN', marca: 'Nativa', familia: 'Bebidas', proveedor: 'Cervecera del Sur', estado: 'activo', codigo_barras: '7730123456789', presentacion: 'Caja x12', codigo_barras_presentacion: '17730123456786', unidades_por_presentacion: 12, peso_kg: 0.5, stock_minimo: 240, controla_lote: 'si', controla_vencimiento: 'si', precio: 48 },
+    { sku: 'AGU-2L', descripcion: 'Agua sin gas 2 L', unidad_base: 'UN', marca: 'Fuente', familia: 'Bebidas', proveedor: 'Aguas del Este', estado: 'activo', codigo_barras: '7730987654321', presentacion: 'Pack x6', codigo_barras_presentacion: '', unidades_por_presentacion: 6, peso_kg: 2, stock_minimo: '', controla_lote: 'no', controla_vencimiento: 'si', precio: 62 }
   ];
   return armarCSV(enc, ejemplo);
 }
@@ -145,17 +152,26 @@ export async function importarProductos(filas) {
       }
 
       const esAlta = !existentes.has(sku);
-      await guardarProducto({
-        sku,
-        descripcion: f.descripcion,
-        unidadBase,
-        presentaciones,
-        controlaLote: siNo(f.controlaLote),
-        controlaVencimiento: siNo(f.controlaVencimiento),
-        peso: numeroDe(f.peso),
-        stockMinimo: numeroDe(f.stockMinimo),
-        precio: numeroDe(f.precio)
-      }, { esAlta });
+      // SÓLO LO QUE LA PLANILLA TRAE. Una columna que no está no es un dato
+      // vacío: es un dato del que la planilla no habla, y pisarlo con null le
+      // borra al producto lo que alguien cargó a mano.
+      const datos = { sku, descripcion: f.descripcion, unidadBase, presentaciones };
+      const siTrae = (columna, campo, como) => {
+        if (f[columna] === undefined || f[columna] === null || String(f[columna]).trim() === '') return;
+        datos[campo] = como(f[columna]);
+      };
+      siTrae('controlaLote', 'controlaLote', siNo);
+      siTrae('controlaVencimiento', 'controlaVencimiento', siNo);
+      siTrae('peso', 'peso', numeroDe);
+      siTrae('stockMinimo', 'stockMinimo', numeroDe);
+      siTrae('precio', 'precio', numeroDe);
+      siTrae('marca', 'marca', String);
+      siTrae('familia', 'familia', String);
+      siTrae('proveedor', 'proveedor', String);
+      // El estado se toca únicamente si la columna vino: sin ella, el que
+      // estaba dado de baja sigue dado de baja.
+      siTrae('estado', 'activo', (x) => !/baja|inactiv|no/i.test(String(x).trim()));
+      await guardarProducto(datos, { esAlta });
 
       existentes.add(sku);
       resultado[esAlta ? 'creados' : 'actualizados']++;
@@ -209,7 +225,9 @@ export async function importarUbicaciones(filas) {
 // encabezados que el archivo modelo, y por eso hay una prueba de ida y vuelta.
 export async function exportarProductos() {
   const productos = await listarProductos();
-  const enc = ['sku', 'descripcion', 'unidad_base', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo'];
+  // La exportación trae el estado para que la planilla que baja y vuelve a
+  // subir no resucite a nadie: el archivo dice qué está dado de baja.
+  const enc = ['sku', 'descripcion', 'unidad_base', 'marca', 'familia', 'proveedor', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo', 'estado'];
   if (MODULOS.lotes) enc.push('controla_lote', 'controla_vencimiento');
   if (MODULOS.precios) enc.push('precio');
 
@@ -220,6 +238,10 @@ export async function exportarProductos() {
       sku: p.sku,
       descripcion: p.descripcion,
       unidad_base: p.unidadBase,
+      marca: p.marca || '',
+      familia: p.familia || '',
+      proveedor: p.proveedor || '',
+      estado: p.activo === false ? 'baja' : 'activo',
       codigo_barras: base.barcode || '',
       presentacion: otra.nombre || '',
       codigo_barras_presentacion: otra.barcode || '',

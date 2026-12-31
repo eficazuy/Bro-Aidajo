@@ -176,6 +176,11 @@ function ponerAlgo(pantalla, u, yo) {
       <input id="desde" list="todas-las-posiciones" placeholder="Vacío si recién entra" autocomplete="off">
     </label>
     <datalist id="todas-las-posiciones">${ubicaciones.map((x) => `<option value="${esc(x.codigo)}">${esc(x.zona || '')}</option>`).join('')}</datalist>
+    ${MODULOS.lotes ? `
+    <div class="dos">
+      <label class="campo"><span>Lote</span><input id="lote" autocomplete="off" placeholder="El que dice la caja"></label>
+      <label class="campo"><span>Vence</span><input id="vence" type="date"></label>
+    </div>` : ''}
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Ponerlo</button>
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
@@ -200,15 +205,23 @@ function ponerAlgo(pantalla, u, yo) {
       const bultos = exigirCantidad(tapa.querySelector('#cantidad').value, porBulto > 1 ? 'UN' : prod.unidadBase);
       const desde = tapa.querySelector('#desde').value.trim();
 
+      // El lote y el vencimiento viajan si el producto los lleva: el motor los
+      // exige, y mandarlos vacíos era lo que dejaba entrar como SIN-LOTE la
+      // mercadería de un producto que sí lo lleva.
+      const elLote = tapa.querySelector('#lote')?.value.trim() || null;
+      const vence = tapa.querySelector('#vence')?.value || null;
+
       registrarMovimiento({
         tipo: desde ? 'traslado' : 'recepcion',
         sku: prod.sku,
         cantidad: bultos * porBulto,
-        loteId: loteDe({ sku: prod.sku, lote: null, vencimiento: null }),
+        loteId: loteDe({ sku: prod.sku, lote: elLote, vencimiento: vence }),
+        vencimiento: vence || null,
         presentacion: porBulto > 1 ? `x${porBulto}` : null,
         bultos,
         desde: desde ? { ubicacion: desde, palletId: SIN_PALLET } : null,
-        hacia: { ubicacion: u.codigo, palletId: SIN_PALLET }
+        hacia: { ubicacion: u.codigo, palletId: SIN_PALLET },
+        producto: prod
       });
       // No se espera al servidor a propósito: sin señal no contesta nunca.
       tapa.remove();

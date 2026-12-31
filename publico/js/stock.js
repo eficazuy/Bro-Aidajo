@@ -94,10 +94,28 @@ const avisarTrabajo = (mov) => mirones.forEach((f) => { try { f(mov); } catch { 
  * @returns { clave, cuando, promesa } — `promesa` se cumple cuando el servidor
  *          lo confirma, y sirve para las pruebas y para el tablero del admin.
  */
+/**
+ * Lo que la ficha del producto exige de cada movimiento suyo.
+ *
+ * Sin producto no dice nada: hay caminos donde la ficha no está a mano -una
+ * tanda armada desde el libro, un ajuste de inventario-, y frenar ahí sería
+ * frenar trabajo por un dato que nadie tiene.
+ */
+export function exigirLoteSiLoLleva(producto, { loteId, vencimiento }) {
+  if (!producto) return;
+  if (producto.controlaLote && (!loteId || loteId === SIN_LOTE)) {
+    throw new Error(`${producto.descripcion || producto.sku} lleva lote: anotá cuál, que está escrito en la caja.`);
+  }
+  if (producto.controlaVencimiento && !vencimiento) {
+    throw new Error(`${producto.descripcion || producto.sku} lleva vencimiento: anotá la fecha que dice el envase.`);
+  }
+}
+
 export function registrarMovimiento({
   tipo, sku, cantidad, loteId = SIN_LOTE, desde = null, hacia = null,
   presentacion = null, bultos = null, motivo = null, vencimiento = null, ref = null,
-  liberaReserva = false, clave: claveDada = null, lote: loteDeAfuera = null
+  liberaReserva = false, clave: claveDada = null, lote: loteDeAfuera = null,
+  producto = null
 }) {
   const verbo = TIPOS[tipo];
   if (!verbo) throw new Error(`No existe el movimiento "${tipo}".`);
@@ -108,6 +126,17 @@ export function registrarMovimiento({
   if ((verbo.exige === 'ambos' || verbo.exige === 'desde') && !desde) throw new Error('Falta de dónde sale.');
   if ((verbo.exige === 'ambos' || verbo.exige === 'hacia') && !hacia) throw new Error('Falta a dónde va.');
   if (verbo.exige === 'uno' && !desde && !hacia) throw new Error('Falta de dónde sale o a dónde va.');
+
+  // SI LA FICHA DICE QUE LLEVA LOTE, SE PIDE EL LOTE.
+  //
+  // Estaba marcado en el producto y no lo exigía nadie: la mercadería entraba
+  // como SIN-LOTE y el día que hay que retirar un lote del mercado no hay a
+  // quién avisarle. Se mira acá, en el motor, porque el mismo movimiento entra
+  // desde la PC, desde el celular y desde una planilla.
+  //
+  // El motor no va a buscar la ficha -eso pide señal, y esto tiene que andar
+  // en el fondo del depósito-: la recibe de quien ya la tiene en la mano.
+  exigirLoteSiLoLleva(producto, { loteId, vencimiento });
 
   const yo = quienSoy.cache;
   if (!yo) throw new Error('No se sabe quién sos: volvé a entrar.');

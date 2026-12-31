@@ -8,30 +8,132 @@ import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy, limit,
   serverTimestamp, writeLote
 } from './nube.js';
+import { quienSoy } from './sesion.js';
+
+/** Todo lo que queda firmado lleva a la persona, no al aparato. */
+const firma = () => {
+  const yo = quienSoy.cache;
+  if (!yo) throw new Error('No se sabe quién sos: volvé a entrar.');
+  return { uid: yo.uid, nombre: yo.nombre || null, numeroBro: yo.numeroBro ?? null, rol: yo.rol || null };
+};
 
 // ------------------------------------------------------------------ productos
 export const UNIDADES_BASE = ['UN', 'KG', 'LT', 'MT'];
 
-export function revisarProducto(p, { esAlta }) {
-  const sku = String(p.sku || '').trim().toUpperCase();
-  if (esAlta && !sku) throw new Error('El SKU no puede quedar vacío: es la llave con la que todo lo demás lo nombra.');
-  if (sku.length > 32) throw new Error('El SKU no puede pasar de 32 caracteres.');
-  if (!String(p.descripcion || '').trim()) throw new Error('Poné la descripción, que es lo que el Bro lee cuando tiene la caja en la mano.');
-  if (!UNIDADES_BASE.includes(p.unidadBase)) throw new Error('Elegí en qué unidad se guarda el stock.');
+export const CONDICIONES = ['seco', 'frío', 'congelado', 'peligroso'];
+export const ROTACIONES = ['FEFO', 'FIFO'];
 
-  for (const pr of p.presentaciones || []) {
-    if (!String(pr.nombre || '').trim()) throw new Error('Cada presentación necesita un nombre: Unidad, Caja x12, lo que sea.');
-    if (pr.unidades !== null && !(pr.unidades > 0)) {
-      throw new Error(`"${pr.nombre}": las unidades que trae tienen que ser más que cero, o quedar vacías si no se saben.`);
-    }
-  }
-  const base = (p.presentaciones || []).filter((x) => x.esBase);
-  if (base.length !== 1) throw new Error('Una, y sólo una, de las presentaciones es la unidad base.');
-  if (base[0].unidades !== 1) throw new Error('La presentación base vale una unidad: las otras se cuentan contra ella.');
-  return sku;
+/**
+ * LA FICHA DE UN PRODUCTO, CAMPO POR CAMPO.
+ *
+ * Está declarada en un solo lugar porque de acá salen tres cosas que antes se
+ * escribían por separado y se desincronizaban: qué guarda el motor, qué pinta
+ * la ficha y qué columnas entiende la planilla.
+ *
+ * `como` dice qué clase de dato es; `de` agrupa para la pantalla. Obligatorios
+ * hay tres y nada más -SKU, descripción y unidad-, porque una ficha completa
+ * el primer día no la llena nadie: el resto se carga después y la lista marca
+ * las que están a medio hacer.
+ */
+export const CAMPOS_DEL_PRODUCTO = [
+  { campo: 'descripcionCorta', rotulo: 'Descripción corta, para la etiqueta', como: 'texto', de: 'Identificación' },
+  { campo: 'marca', rotulo: 'Marca', como: 'texto', de: 'Identificación' },
+  { campo: 'familia', rotulo: 'Familia', como: 'texto', de: 'Identificación' },
+  { campo: 'proveedor', rotulo: 'Proveedor', como: 'texto', de: 'Identificación' },
+  { campo: 'codigoDelProveedor', rotulo: 'Su código', como: 'texto', de: 'Identificación' },
+
+  { campo: 'cajasPorCamada', rotulo: 'Cajas por camada', como: 'entero', de: 'Embalajes' },
+  { campo: 'camadasPorPallet', rotulo: 'Camadas por pallet', como: 'entero', de: 'Embalajes' },
+
+  { campo: 'zonaPreferida', rotulo: 'Zona donde va guardado', como: 'texto', de: 'Almacenamiento' },
+  { campo: 'posicionDePicking', rotulo: 'Posición fija de picking', como: 'texto', de: 'Almacenamiento' },
+  { campo: 'apiladoMaximo', rotulo: 'Cuántos pallets se apilan', como: 'entero', de: 'Almacenamiento' },
+  { campo: 'condicion', rotulo: 'Condición', como: 'lista', opciones: CONDICIONES, de: 'Almacenamiento' },
+
+  { campo: 'rotacion', rotulo: 'Cómo rota', como: 'lista', opciones: ROTACIONES, de: 'Lote y vencimiento', soloConLotes: true },
+  { campo: 'diasMinimosRecepcion', rotulo: 'Días mínimos para recibir', como: 'entero', de: 'Lote y vencimiento', soloConLotes: true },
+  { campo: 'diasMinimosDespacho', rotulo: 'Días mínimos para despachar', como: 'entero', de: 'Lote y vencimiento', soloConLotes: true },
+  { campo: 'diasAlertaVencimiento', rotulo: 'Días para avisar', como: 'entero', de: 'Lote y vencimiento', soloConLotes: true },
+
+  { campo: 'stockMinimo', rotulo: 'Stock mínimo', como: 'numero', de: 'Reposición' },
+  { campo: 'puntoDeReposicion', rotulo: 'Punto de reposición', como: 'numero', de: 'Reposición' },
+  { campo: 'stockMaximo', rotulo: 'Stock máximo', como: 'numero', de: 'Reposición' },
+
+  { campo: 'precio', rotulo: 'Precio de venta, sin IVA', como: 'numero', de: 'Comercial', soloConPrecios: true },
+  { campo: 'iva', rotulo: 'IVA, en %', como: 'numero', de: 'Comercial', soloConPrecios: true }
+];
+
+/** Una ficha que no sirve para trabajar: se marca en la lista, no se rechaza. */
+export function loQueLeFalta(p) {
+  const falta = [];
+  if (!(p.barcodes || []).length) falta.push('código de barras');
+  if (!p.familia) falta.push('familia');
+  if (!((p.presentaciones || []).some((x) => !x.esBase))) falta.push('embalaje');
+  if (p.peso === null || p.peso === undefined) falta.push('peso');
+  return falta;
 }
 
 /**
+ * NI EL SKU NI UN CÓDIGO LLEVAN BARRA.
+ *
+ * En esta base el nombre del documento ES el código, y una barra lo parte en
+ * carpetas: "A/B/C" se guardaba adentro de dos niveles donde ninguna pantalla
+ * lo busca, y "A/B" devolvía un error en inglés del propio Firestore. Se
+ * rechaza acá, con el mismo mensaje para productos, códigos, posiciones y
+ * clientes, que es donde un nombre se vuelve la llave de un documento.
+ */
+export function sinBarras(texto, queEs) {
+  const t = String(texto || '').trim();
+  if (t.includes('/') || t.includes('\\')) {
+    throw new Error(`${queEs} no puede llevar una barra: la barra separa carpetas y el dato se guarda donde después nadie lo encuentra.`);
+  }
+  return t;
+}
+
+export function revisarProducto(p, { esAlta }) {
+  const sku = sinBarras(String(p.sku || '').trim().toUpperCase(), 'El SKU');
+  if (esAlta && !sku) throw new Error('El SKU no puede quedar vacío: es la llave con la que todo lo demás lo nombra.');
+  if (sku.length > 32) throw new Error('El SKU no puede pasar de 32 caracteres.');
+  if (vino(p, 'descripcion') && !String(p.descripcion || '').trim()) {
+    throw new Error('Poné la descripción, que es lo que el Bro lee cuando tiene la caja en la mano.');
+  }
+  if (esAlta && !String(p.descripcion || '').trim()) {
+    throw new Error('Poné la descripción, que es lo que el Bro lee cuando tiene la caja en la mano.');
+  }
+  if (vino(p, 'unidadBase') && !UNIDADES_BASE.includes(p.unidadBase)) {
+    throw new Error('Elegí en qué unidad se guarda el stock.');
+  }
+  if (esAlta && !UNIDADES_BASE.includes(p.unidadBase)) throw new Error('Elegí en qué unidad se guarda el stock.');
+
+  if (vino(p, 'presentaciones')) {
+    for (const pr of p.presentaciones || []) {
+      if (!String(pr.nombre || '').trim()) throw new Error('Cada presentación necesita un nombre: Unidad, Caja x12, lo que sea.');
+      if (pr.unidades !== null && pr.unidades !== undefined && !(pr.unidades > 0)) {
+        throw new Error(`"${pr.nombre}": las unidades que trae tienen que ser más que cero, o quedar vacías si no se saben.`);
+      }
+    }
+    const base = (p.presentaciones || []).filter((x) => x.esBase);
+    if (base.length !== 1) throw new Error('Una, y sólo una, de las presentaciones es la unidad base.');
+    if (base[0].unidades !== 1) throw new Error('La presentación base vale una unidad: las otras se cuentan contra ella.');
+  }
+  if (vino(p, 'condicion') && p.condicion && !CONDICIONES.includes(p.condicion)) {
+    throw new Error('La condición es seco, frío, congelado o peligroso.');
+  }
+  return sku;
+}
+
+/** Vino en esta llamada, aunque valga null: distinto de "ni lo mencionaron". */
+const vino = (p, campo) => Object.prototype.hasOwnProperty.call(p, campo);
+
+/**
+ * LO QUE NO SE MANDÓ, NO SE TOCA.
+ *
+ * Antes se escribía la ficha entera con `?? null` en cada campo, así que el
+ * formulario -que tiene la mitad de los campos- le borraba al producto el peso
+ * y el stock mínimo que había cargado la planilla, y se comía los embalajes que
+ * pasaban de uno. Corregir una letra costaba datos. Ahora se escribe sólo lo
+ * que la llamada trae.
+ *
  * `porTarea` es el número de la tarea con la que el encargado pidió esto.
  * Viaja adentro del documento porque las reglas la leen de ahí: mandar la
  * tarea es dar el permiso, y el permiso vale para esta alta y nada más.
@@ -46,41 +148,124 @@ export async function guardarProducto(p, { esAlta, porTarea = null }) {
   const ya = await getDoc(ref);
   if (esAlta && ya.exists()) throw new Error(`Ya hay un producto con el SKU ${sku}: "${ya.data().descripcion}".`);
   if (!esAlta && !ya.exists()) throw new Error(`No existe ningún producto con el SKU ${sku}.`);
+  const antes = ya.exists() ? ya.data() : null;
 
-  await reservarCodigos(sku, p.presentaciones || [], ya.exists() ? ya.data() : null, porTarea);
+  // LA UNIDAD DE STOCK NO SE CAMBIA CON MERCADERÍA CARGADA. Las existencias y
+  // el libro entero están contados en esa unidad: cambiarla no convierte nada,
+  // le cambia el significado a todos los números que ya están escritos.
+  if (antes && vino(p, 'unidadBase') && p.unidadBase !== antes.unidadBase) {
+    const donde = await dondeHayDeEste(sku);
+    if (donde.length) {
+      throw new Error(`No se puede cambiar la unidad de ${sku}: hay mercadería cargada en ${donde.slice(0, 3).join(', ')}${donde.length > 3 ? ` y ${donde.length - 3} más` : ''}. Los números que ya están escritos están contados en ${antes.unidadBase}.`);
+    }
+  }
 
-  const datos = {
-    sku,
-    descripcion: String(p.descripcion).trim(),
-    unidadBase: p.unidadBase,
-    presentaciones: (p.presentaciones || []).map((x) => ({
+  if (vino(p, 'presentaciones')) await reservarCodigos(sku, p.presentaciones || [], antes, porTarea);
+
+  const datos = { sku, tocado: serverTimestamp() };
+  const poner = (campo, valor) => { datos[campo] = valor; };
+
+  // Los campos que alguna consulta ordena o filtra se escriben con su nombre a
+  // la vista, no por una variable: hay una prueba que lee este archivo como
+  // texto para avisar cuando una consulta pide un campo que nadie escribe, y
+  // esa prueba es la única red contra una lista que queda vacía para siempre
+  // sin dar un solo error.
+  if (esAlta || vino(p, 'descripcion')) Object.assign(datos, { descripcion: String(p.descripcion).trim() });
+  if (esAlta || vino(p, 'unidadBase')) Object.assign(datos, { unidadBase: p.unidadBase });
+  if (esAlta || vino(p, 'presentaciones')) {
+    poner('presentaciones', (p.presentaciones || []).map((x) => ({
       nombre: String(x.nombre).trim(),
       barcode: String(x.barcode || '').trim() || null,
       unidades: x.unidades ?? null,
-      esBase: !!x.esBase
-    })),
-    barcodes: (p.presentaciones || []).map((x) => String(x.barcode || '').trim()).filter(Boolean),
-    imagen: p.imagen ?? null,
-    controlaLote: MODULOS.lotes ? !!p.controlaLote : false,
-    controlaVencimiento: MODULOS.lotes ? !!p.controlaVencimiento : false,
-    diasAlertaVencimiento: p.diasAlertaVencimiento ?? null,
-    peso: p.peso ?? null,
-    volumen: p.volumen ?? null,
-    stockMinimo: p.stockMinimo ?? null,
-    precio: MODULOS.precios ? (p.precio ?? null) : null,
-    activo: p.activo !== false,
-    porTarea: porTarea || null,
-    tocado: serverTimestamp()
-  };
+      esBase: !!x.esBase,
+      peso: x.peso ?? null,
+      largo: x.largo ?? null,
+      ancho: x.ancho ?? null,
+      alto: x.alto ?? null
+    })));
+    poner('barcodes', (p.presentaciones || []).map((x) => String(x.barcode || '').trim()).filter(Boolean));
+  }
+  if (esAlta || vino(p, 'imagen')) poner('imagen', p.imagen ?? null);
+  if (esAlta || vino(p, 'peso')) poner('peso', p.peso ?? null);
+  if (esAlta || vino(p, 'volumen')) poner('volumen', p.volumen ?? null);
+  if (esAlta || vino(p, 'activo')) poner('activo', p.activo !== false);
+  if (vino(p, 'controlaLote')) poner('controlaLote', MODULOS.lotes ? !!p.controlaLote : false);
+  if (vino(p, 'controlaVencimiento')) poner('controlaVencimiento', MODULOS.lotes ? !!p.controlaVencimiento : false);
+  if (esAlta) {
+    if (!vino(p, 'controlaLote')) poner('controlaLote', false);
+    if (!vino(p, 'controlaVencimiento')) poner('controlaVencimiento', false);
+  }
+  for (const c of CAMPOS_DEL_PRODUCTO) {
+    if (c.soloConLotes && !MODULOS.lotes) continue;
+    if (c.soloConPrecios && !MODULOS.precios) continue;
+    if (vino(p, c.campo)) poner(c.campo, p[c.campo] ?? null);
+    else if (esAlta) poner(c.campo, null);
+  }
+  if (porTarea) poner('porTarea', porTarea);
   if (esAlta) datos.creado = serverTimestamp();
 
   await setDoc(ref, datos, { merge: !esAlta });
   return datos;
 }
 
-/** Dar de baja no borra: hay movimientos viejos que nombran este SKU. */
-export async function darDeBajaProducto(sku) {
-  await updateDoc(doc(db, 'empresas', EMPRESA.id, 'productos', sku), { activo: false, tocado: serverTimestamp() });
+/** En qué posiciones hay mercadería de este producto, para poder decirlo. */
+async function dondeHayDeEste(sku) {
+  const r = await getDocs(query(
+    collection(db, 'empresas', EMPRESA.id, 'existencias'),
+    where('sku', '==', sku), where('cantidad', '>', 0)
+  ));
+  return [...new Set(r.docs.map((d) => d.data().ubicacion))];
+}
+
+/**
+ * DAR DE BAJA NO BORRA, Y NO ES UN TOQUE.
+ *
+ * No borra porque hay movimientos viejos que nombran este SKU. Y no es un
+ * toque porque un producto con mercadería cargada que desaparece de la lista
+ * no hace desaparecer la mercadería: la esconde, y aparece el día del
+ * inventario. Pide motivo, mira el stock y dice dónde está.
+ *
+ * `liberarCodigos` suelta los códigos de barras, para el caso que la pantalla
+ * viene prometiendo desde el primer día: un SKU mal cargado se da de baja y se
+ * crea de nuevo. Sin esto, el nuevo se rechazaba porque el viejo seguía siendo
+ * dueño del código.
+ */
+export async function darDeBajaProducto(sku, { motivo = '', liberarCodigos = true } = {}) {
+  if (!String(motivo || '').trim()) {
+    throw new Error('Decí por qué se da de baja: dentro de seis meses, el que lea la ficha va a querer saberlo.');
+  }
+  const donde = await dondeHayDeEste(sku);
+  if (donde.length) {
+    throw new Error(`${sku} tiene mercadería cargada en ${donde.slice(0, 3).join(', ')}${donde.length > 3 ? ` y ${donde.length - 3} más` : ''}. Sacala o ajustala primero: darlo de baja no la hace desaparecer, la esconde.`);
+  }
+  const ref = doc(db, 'empresas', EMPRESA.id, 'productos', sku);
+  const d = await getDoc(ref);
+  const codigos = d.exists() ? (d.data().barcodes || []) : [];
+
+  const lote = writeLote(db);
+  lote.update(ref, {
+    activo: false,
+    motivoDeBaja: String(motivo).trim(),
+    bajaPor: firma(),
+    bajaEl: serverTimestamp(),
+    tocado: serverTimestamp()
+  });
+  if (liberarCodigos) {
+    for (const c of codigos) lote.delete(doc(db, 'empresas', EMPRESA.id, 'barcodes', c));
+  }
+  await lote.commit();
+  return { codigosLiberados: liberarCodigos ? codigos.length : 0 };
+}
+
+/** Lo que se dio de baja por error vuelve, con sus códigos. */
+export async function volverAActivarProducto(sku) {
+  const ref = doc(db, 'empresas', EMPRESA.id, 'productos', sku);
+  const d = await getDoc(ref);
+  if (!d.exists()) throw new Error(`No existe ningún producto con el SKU ${sku}.`);
+  await reservarCodigos(sku, d.data().presentaciones || [], null, null);
+  await updateDoc(ref, {
+    activo: true, motivoDeBaja: null, bajaPor: null, bajaEl: null, tocado: serverTimestamp()
+  });
 }
 
 export async function listarProductos() {
@@ -99,7 +284,9 @@ export function limpiarCodigo(codigo) {
   // Los guiones se sacan sólo si lo que queda son puros números: así un EAN
   // tipeado con guiones encuentra al producto, pero P-04812 conserva el suyo.
   const sinGuiones = t.replace(/[-\s]/g, '');
-  return /^\d+$/.test(sinGuiones) ? sinGuiones : t;
+  const limpio = /^\d+$/.test(sinGuiones) ? sinGuiones : t;
+  // Un código es el nombre de un documento, así que tampoco lleva barra.
+  return limpio ? sinBarras(limpio, 'Un código de barras') : limpio;
 }
 
 export async function dueñoDelCodigo(codigo) {
@@ -121,12 +308,22 @@ async function reservarCodigos(sku, presentaciones, anterior, porTarea = null) {
 
   const lote = writeLote(db);
   let hayQueEscribir = false;
+  // Lo que el código decía antes, para no reescribir lo que no cambió.
+  const comoEstaba = new Map((anterior?.presentaciones || [])
+    .map((x) => [limpiarCodigo(x.barcode), x.unidades ?? null]).filter(([c]) => c));
+
   for (const n of nuevos) {
-    // Si ya estaba y es de este mismo producto, no se vuelve a escribir. No es
-    // por ahorrar una escritura: pisar el documento es un update, y un update
-    // lo hace sólo el admin, así que un Bro sumando el código de la caja se
-    // quedaba afuera por un documento que ya decía lo mismo.
-    if (anterior?.barcodes?.includes(n.codigo)) continue;
+    // Si ya estaba, es de este mismo producto Y TRAE LAS MISMAS UNIDADES, no se
+    // vuelve a escribir. No es por ahorrar una escritura: pisar el documento es
+    // un update, y un update lo hace sólo el admin, así que un Bro sumando el
+    // código de la caja se quedaba afuera por un documento que ya decía lo
+    // mismo.
+    //
+    // Pero antes alcanzaba con que el código ya estuviera, así que cambiar la
+    // caja de 12 a 24 dejaba el escaneo sumando 12: la ficha decía una cosa y
+    // el Bro cargaba otra, media carga menos, y nadie se enteraba hasta el
+    // inventario. Si cambian las unidades, se reescribe.
+    if (anterior?.barcodes?.includes(n.codigo) && comoEstaba.get(n.codigo) === n.unidades) continue;
     lote.set(doc(db, 'empresas', EMPRESA.id, 'barcodes', n.codigo), {
       tipo: 'producto', ref: sku, unidades: n.unidades, porTarea: porTarea || null, creado: serverTimestamp()
     });
@@ -159,7 +356,7 @@ export const TIPOS_DE_LUGAR = ['rack', 'piso', 'muelle', 'picking', 'cuarentena'
  * y la plataforma no. Lo único que se rechaza es lo que rompe algo concreto.
  */
 export function revisarUbicacion(u) {
-  const codigo = String(u.codigo || '').trim().toUpperCase();
+  const codigo = sinBarras(String(u.codigo || '').trim().toUpperCase(), 'El nombre de una posición');
   if (!codigo) throw new Error('Poné el nombre de la posición.');
   if (codigo.length > 24) throw new Error('El nombre no puede pasar de 24 caracteres: más largo no entra en una etiqueta.');
   if (!/[A-Z0-9]/i.test(codigo)) throw new Error('El nombre tiene que tener al menos una letra o un número.');

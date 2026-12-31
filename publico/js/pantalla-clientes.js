@@ -1,12 +1,37 @@
 // El maestro de clientes, desde el tablero del admin.
 
-import { listarClientes, guardarCliente, darDeBajaCliente, borrarCliente, partirDirecciones } from './clientes.js';
+import { listarClientes, guardarCliente, darDeBajaCliente, volverAActivarCliente, borrarCliente, partirDirecciones } from './clientes.js';
 import { modeloDeClientes, mirarPlanilla, importarClientes, exportarClientes } from './importar.js';
 import { bajarCSV } from './planilla.js';
 import { esc, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
 
 let todos = [];
+let filtro = 'activos';
+
+const FILTROS = [['activos', 'Activos'], ['baja', 'Dados de baja'], ['todos', 'Todos']];
+
+/** La baja pide el porqué, igual que en productos: es la misma pregunta. */
+function preguntarElMotivo(nombre) {
+  return new Promise((resolver) => {
+    const tapa = hoja(`
+      <h2>Dar de baja a ${esc(nombre)}</h2>
+      <p class="bajada">
+        No se borra: sus pedidos lo nombran y tienen que seguir leyéndose. Deja de aparecer
+        en las listas y no se le pueden cargar pedidos nuevos.
+      </p>
+      <label class="campo"><span>¿Por qué?</span><input id="motivo" placeholder="Cerró el local" autocomplete="off"></label>
+      <button id="si" class="boton ancho" style="margin-top:14px">Darlo de baja</button>
+      <button id="no" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`);
+    tapa.querySelector('#no').onclick = () => { tapa.remove(); resolver(null); };
+    tapa.querySelector('#si').onclick = () => {
+      const m = tapa.querySelector('#motivo').value.trim();
+      if (!m) return;
+      tapa.remove();
+      resolver(m);
+    };
+  });
+}
 
 export async function pintarClientes(donde) {
   donde.innerHTML = `
@@ -24,8 +49,19 @@ export async function pintarClientes(donde) {
         <button id="bajar" class="boton callado" disabled>Bajar planilla</button>
       </div>
     </div>
+    <div class="filtros" id="filtros" style="margin:22px 0 0">
+      ${FILTROS.map(([id, t]) => `<button class="pildora" data-filtro="${id}" aria-pressed="${filtro === id}">${t}</button>`).join('')}
+    </div>
     <label class="buscador"><input id="buscar" placeholder="Buscá por nombre, código o RUT"></label>
     <div id="lista" class="lista"></div>`;
+
+  donde.querySelectorAll('[data-filtro]').forEach((b) => {
+    b.onclick = () => {
+      filtro = b.dataset.filtro;
+      donde.querySelectorAll('[data-filtro]').forEach((o) => o.setAttribute('aria-pressed', String(o.dataset.filtro === filtro)));
+      dibujar(donde, donde.querySelector('#buscar').value);
+    };
+  });
 
   donde.querySelector('#nuevo').onclick = () => editar(null, donde);
   donde.querySelector('#bajar').onclick = async () => bajarCSV('clientes.csv', await exportarClientes());
@@ -51,17 +87,24 @@ function dibujar(donde, texto) {
     lista.innerHTML = vacio('Todavía no hay clientes. Cargá el primero a mano o subí tu planilla; si no tenés el formato, bajate el modelo.');
     return;
   }
-  const vistos = filtrar(todos, texto, ['clienteId', 'nombre', 'rut']).filter((c) => c.activo !== false || texto);
-  if (!vistos.length) { lista.innerHTML = vacio('No hay ningún cliente que diga eso.'); return; }
+  // EL MISMO CRITERIO QUE EN PRODUCTOS: lo dado de baja se muestra cuando se
+  // lo pide, no cuando uno adivina qué escribir en el buscador.
+  const delFiltro = todos.filter((c) => (filtro === 'todos' ? true
+    : filtro === 'baja' ? c.activo === false : c.activo !== false));
+  const vistos = filtrar(delFiltro, texto, ['clienteId', 'nombre', 'rut']);
+  if (!vistos.length) {
+    lista.innerHTML = vacio(texto ? 'No hay ningún cliente que diga eso.' : 'No hay ninguno acá. Probá con otro filtro.');
+    return;
+  }
 
   // El renglón entero abre el cliente, como en el resto de la plataforma. Un
   // botón "Abrir" al costado obliga a apuntar a un blanco chico para hacer lo
   // único que ese renglón hace.
   lista.innerHTML = vistos.map((c) => `
-    <button class="renglon tocable" data-editar="${esc(c.clienteId)}">
+    <button class="renglon tocable${c.activo === false ? ' apagado' : ''}" data-editar="${esc(c.clienteId)}">
       <span class="numero">${esc((c.nombre || '?').trim().charAt(0).toUpperCase())}</span>
       <span class="crece">
-        <span class="nombre">${esc(c.nombre)}${c.activo === false ? ' · <em>dado de baja</em>' : ''}</span>
+        <span class="nombre">${esc(c.nombre)}${c.activo === false ? ' <span class="etiqueta">baja</span>' : ''}</span>
         <div class="al-pie">
           ${esc(c.clienteId)}${c.rut ? ` · RUT ${esc(c.rut)}` : ''}
           · ${(c.direcciones || []).length} ${(c.direcciones || []).length === 1 ? 'dirección' : 'direcciones'}
@@ -107,7 +150,9 @@ function editar(cliente, donde) {
     <button id="guardar" class="boton ancho">${esAlta ? 'Crear el cliente' : 'Guardar'}</button>
     ${esAlta ? '' : `
       <div class="acciones-chicas">
-        <button id="baja" class="boton callado">Dar de baja</button>
+        ${cliente?.activo === false
+          ? '<button id="reactivar" class="boton callado">Volver a activar</button>'
+          : '<button id="baja" class="boton callado">Dar de baja</button>'}
         <button id="borrar" class="boton callado peligro">Borrarlo</button>
       </div>`}
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
@@ -123,7 +168,20 @@ function editar(cliente, donde) {
     } catch (e) { avisar(tapa.querySelector('#dicho'), e.message, 'malo'); }
   });
   tapa.querySelector('#baja')?.addEventListener('click', async () => {
-    await darDeBajaCliente(cliente.clienteId);
+    const motivo = await preguntarElMotivo(cliente.nombre);
+    if (!motivo) return;
+    try {
+      const r = await darDeBajaCliente(cliente.clienteId, { motivo });
+      tapa.remove();
+      await pintarClientes(donde);
+      if (r.pedidosAbiertos) {
+        avisar(donde.querySelector('#dicho-lista') || donde.querySelector('#lista'),
+          `Quedó dado de baja, pero tiene ${r.pedidosAbiertos} ${r.pedidosAbiertos === 1 ? 'pedido abierto' : 'pedidos abiertos'}: esos se siguen pudiendo preparar y despachar.`);
+      }
+    } catch (e) { avisar(tapa.querySelector('#dicho'), e.message, 'malo'); }
+  });
+  tapa.querySelector('#reactivar')?.addEventListener('click', async () => {
+    await volverAActivarCliente(cliente.clienteId);
     tapa.remove();
     pintarClientes(donde);
   });
