@@ -29,7 +29,7 @@
   --bien: #5FC08E;
   --malo: #E8705A;
   --velo: 18, 16, 13;        /* el fondo en crudo, para los degradés sobre foto */
-  --paisaje: url('../img/temas/autoelevador.webp');
+  --paisaje: url('../img/temas/conteo.webp');
   --sombra: 0 18px 50px rgba(0, 0, 0, 0.45);
 }
 

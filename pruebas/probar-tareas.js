@@ -185,7 +185,7 @@ try {
   await pc.waitForSelector('.nav');
 
   // ------------------------------------------- 1. el tablero es lo primero
-  afirmar((await pc.textContent('#donde h1')) === 'Hoy',
+  afirmar(/^Hoy\b/.test((await pc.textContent('#donde h1')) || ''),
     'lo primero que ve el encargado al entrar tendría que ser el tablero de hoy');
   afirmar(await pc.isVisible('[data-ir="tareas"]'), 'con el módulo prendido no aparece la pantalla de tareas');
 

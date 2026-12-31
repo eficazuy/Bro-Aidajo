@@ -710,7 +710,11 @@ select, input[type='date'] {
   border: 1px solid color-mix(in srgb, var(--acento) 40%, transparent);
   border-radius: 26px; padding: 18px 19px 19px; margin-top: -8px;
 }
-.rotulo {
+/* El rotulito naranja es de las tarjetas nuevas (lo primero, el recreo). No
+   puede ser `.rotulo` a secas: esa clase ya la usaban las cifras del tablero y
+   les pisaba el pie de cada número. */
+.lo-primero .rotulo,
+.tarjeta-recreo .rotulo {
   font-size: 11px; font-weight: 800; letter-spacing: .15em;
   text-transform: uppercase; color: var(--acento);
 }
@@ -818,3 +822,146 @@ select, input[type='date'] {
 .pagina-bro .lo-primero + .boton.gigante { min-height: 108px; font-size: 22px; gap: 8px; }
 .radio .al-pie { font-size: 12.5px; color: var(--tinta-tenue); line-height: 1.25; }
 .radio strong { line-height: 1.2; }
+
+/* ========================================================================
+   EL TABLERO DEL ADMIN
+   ========================================================================
+   Misma familia que la app del Bro -las mismas tarjetas, las mismas
+   redondeces, las mismas fotos- con la densidad que una pantalla de PC
+   aguanta y un celular no, y con la navegación de costado, que es donde
+   entran doce pantallas sin empujar el trabajo para abajo.
+   ===================================================================== */
+
+/* ---------------------------------------------------- la puerta, con foto */
+.portada-pc { position: relative; min-height: 100vh; overflow: hidden; }
+.portada-pc .foto { position: absolute; inset: 0; background: var(--paisaje) 22% 40%/cover no-repeat; }
+.portada-pc .velo {
+  position: absolute; inset: 0;
+  background: linear-gradient(104deg, rgba(var(--velo), .97) 30%, rgba(var(--velo), .84) 58%, rgba(var(--velo), .58));
+}
+.portada-pc .adentro {
+  position: relative; min-height: 100vh; display: flex; flex-direction: column;
+  padding: 44px 52px; gap: 24px;
+}
+.portada-pc .centro-portada { margin-top: auto; max-width: 560px; }
+.portada-pc .logotipo { font-size: 78px; }
+.portada-pc .frase { font-size: 24px; margin-top: 22px; }
+.portada-pc .abajo {
+  margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 32px; flex-wrap: wrap;
+}
+.portada-pc .entrada {
+  width: 352px; max-width: 100%; margin: 0;
+  background: color-mix(in srgb, var(--superficie) 86%, transparent);
+  backdrop-filter: blur(16px);
+}
+@media (max-width: 760px) {
+  .portada-pc .adentro { padding: 28px 22px; }
+  .portada-pc .logotipo { font-size: 54px; }
+  .portada-pc .frase { font-size: 19px; }
+}
+
+/* ------------------------------------------------------------- el tablero */
+.tablero { display: grid; grid-template-columns: 234px minmax(0, 1fr); min-height: 100vh; }
+.costado {
+  display: flex; flex-direction: column; gap: 20px; padding: 24px 15px;
+  border-right: 1px solid var(--borde); position: sticky; top: 0; height: 100vh; overflow: auto;
+}
+.costado .marca { padding: 0 10px; font-size: 25px; line-height: 1; }
+.costado .marca small {
+  display: block; font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 10.5px;
+  letter-spacing: .2em; text-transform: uppercase; color: var(--tinta-tenue); margin-top: 8px;
+}
+.costado .nav { display: flex; flex-direction: column; gap: 2px; margin: 0; overflow: visible; }
+.costado .nav button {
+  display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 14px;
+  color: var(--tinta-suave); font-size: 15px; font-weight: 600; text-align: left; width: 100%;
+}
+.costado .nav button svg {
+  width: 19px; height: 19px; flex-shrink: 0; stroke: currentColor; fill: none;
+  stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.costado .nav button[aria-current='true'] { background: var(--acento); color: var(--sobre-acento); }
+.costado .nav .grupo {
+  font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
+  color: var(--tinta-tenue); padding: 15px 12px 6px; font-weight: 800;
+}
+.costado .yo {
+  margin-top: auto; display: flex; align-items: center; gap: 10px;
+  padding: 9px; border-radius: 16px; background: var(--superficie);
+}
+.costado .yo .numero { min-width: 36px; height: 36px; font-size: 15px; }
+.costado .yo strong { font-size: 14px; }
+.costado .yo .al-pie { font-size: 12px; color: var(--tinta-tenue); }
+.lo-de-trabajar { display: flex; flex-direction: column; min-width: 0; }
+.lo-de-trabajar .pagina { flex: 1; }
+.pie {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  padding: 16px 32px 20px; margin-top: 24px; border-top: 1px solid var(--borde);
+  color: var(--tinta-tenue); font-size: 12.5px;
+}
+.pie strong { font-family: 'Outfit', sans-serif; color: var(--tinta-suave); font-size: 13.5px; }
+.pie i { font-style: normal; color: var(--acento); }
+.pie .reloj { display: flex; align-items: baseline; gap: 8px; background: none; padding: 0; }
+.pie .reloj b { font-family: 'Outfit', sans-serif; font-size: 15px; color: var(--tinta-suave); }
+
+/* En una pantalla angosta la columna se acuesta y queda arriba, como antes. */
+@media (max-width: 900px) {
+  .tablero { display: block; }
+  .costado { position: static; height: auto; flex-direction: row; align-items: center;
+    border-right: 0; border-bottom: 1px solid var(--borde); overflow-x: auto; }
+  .costado .nav { flex-direction: row; }
+  .costado .nav .grupo { display: none; }
+  .costado .nav button span { white-space: nowrap; }
+  .costado .yo { margin-top: 0; margin-left: auto; }
+}
+.costado .yo .crece { display: grid; min-width: 0; }
+.costado .yo .crece strong, .costado .yo .crece .al-pie { display: block; }
+.costado .yo .boton.chico { flex-shrink: 0; padding: 0 12px; min-height: 36px; font-size: 13px; }
+
+
+/* ---------------------------------------- la foto detrás de todo el admin */
+.fondo { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.fondo .capa {
+  position: absolute; inset: 0; opacity: 0; filter: saturate(.85) contrast(1.05);
+  /* Las fotos son verticales, de la app. En una pantalla ancha hay que
+     mirarlas un poco más arriba del centro para que no quede sólo el piso. */
+  background-position: 50% 34%; background-size: cover; background-repeat: no-repeat;
+  transition: opacity 1.1s ease;
+}
+.fondo .velo {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(95% 85% at 88% 6%, rgba(var(--velo), .18), rgba(var(--velo), .80) 48%, rgba(var(--velo), .95) 78%),
+    linear-gradient(96deg, rgba(var(--velo), .97) 26%, rgba(var(--velo), .80) 54%, rgba(var(--velo), .60));
+}
+.tablero { position: relative; }
+.tablero > .costado, .tablero > .lo-de-trabajar { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .fondo .capa { transition: none; } }
+
+/* Con una foto atrás, los paneles dejan de ser cajas opacas y pasan a ser
+   vidrio: se ve que hay un depósito ahí abajo sin que nada pierda contraste. */
+.tablero .costado { background: color-mix(in srgb, var(--fondo) 72%, transparent); backdrop-filter: blur(22px); }
+.tablero .tarjeta, .tablero .hoja, .tablero .fila, .tablero .al-costado .hoja {
+  background: color-mix(in srgb, var(--superficie) 76%, transparent);
+  backdrop-filter: blur(18px);
+}
+.tablero .pie { backdrop-filter: blur(18px); background: color-mix(in srgb, var(--fondo) 62%, transparent); }
+
+/* ------------------------------------------------- la letra, con jerarquía */
+.pagina h1 { font-size: 40px; font-weight: 600; letter-spacing: -.035em; line-height: 1.04; }
+.pagina h2 { font-size: 20px; letter-spacing: -.02em; }
+.pagina .bajada { font-size: 15.5px; max-width: 64ch; margin-top: 10px; color: var(--tinta-suave); }
+
+/* Las cifras del tablero: el número manda, el rótulo acompaña en minúscula.
+   Antes eran cuatro rectángulos con un rótulo gritado en mayúsculas. */
+.tablero .tarjeta.cifra { padding: 20px 22px 18px; border-radius: 22px; }
+.tablero .cifra .dato {
+  font-family: 'Outfit', sans-serif; font-size: 46px; font-weight: 600;
+  letter-spacing: -.045em; line-height: 1;
+}
+.tablero .cifra .dato .de { font-size: 22px; letter-spacing: -.02em; }
+.tablero .cifra .rotulo {
+  font-family: 'Manrope', sans-serif; font-size: 13.5px; font-weight: 600;
+  text-transform: none; letter-spacing: 0; color: var(--tinta-tenue); margin-top: 9px;
+}
