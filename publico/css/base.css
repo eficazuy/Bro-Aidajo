@@ -302,16 +302,33 @@ p { margin: 0; }
 .buscador {
   display: block;
   margin: 22px 0 18px;
+  max-width: 560px;
+  position: relative;
+}
+/* La lupa es un dibujo escrito acá, no un archivo: un ícono que un día no
+   carga deja un buscador que no se entiende. */
+:root {
+  --lupa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.6-3.6'/%3E%3C/svg%3E");
+}
+/* La lupa es un dibujo, no una imagen: una caja vacía de ancho completo no
+   decía que se podía escribir ahí. */
+.buscador::before {
+  content: '';
+  position: absolute; left: 16px; top: 50%; width: 17px; height: 17px;
+  transform: translateY(-50%); pointer-events: none; opacity: .5;
+  background: currentColor;
+  -webkit-mask: var(--lupa) center/contain no-repeat;
+  mask: var(--lupa) center/contain no-repeat;
 }
 .buscador input {
   width: 100%;
   background: var(--fondo);
   border: 1px solid var(--borde);
   border-radius: 14px;
-  padding: 15px 18px;
+  padding: 13px 18px 13px 44px;
   color: var(--tinta);
   font: inherit;
-  font-size: 16px;
+  font-size: 15.5px;
 }
 .buscador input:focus {
   outline: none;
@@ -451,6 +468,28 @@ select, input[type='date'] {
   color: var(--tinta);
   font: inherit;
 }
+/* La flecha del select la dibuja cada navegador a su manera, y la de Chrome
+   en Windows rompe la línea de todo lo demás. Esta es nuestra. */
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 17px;
+}
+select:focus, input[type='date']:focus { outline: none; border-color: var(--acento); }
+
+/* La cruz que cierra el panel del costado. Sin ella, lo único que lo saca es
+   abrir otra cosa, y el que lo abrió por error queda con el panel puesto. */
+.al-costado .hoja { position: relative; }
+.cerrar-costado {
+  position: absolute; top: 14px; right: 14px; width: 34px; height: 34px;
+  border-radius: 50%; border: 1px solid var(--borde); background: var(--fondo);
+  color: var(--tinta-suave); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.cerrar-costado:hover { color: var(--tinta); border-color: var(--acento); }
+.al-costado .hoja > h2:first-child { padding-right: 44px; }
 
 /* ------------------------------------------------- la etiqueta del pallet */
 .etiqueta h2 { margin-bottom: 14px; }
@@ -529,7 +568,9 @@ select, input[type='date'] {
   background: currentColor; border-radius: 3px 3px 0 0;
 }
 
-.buscador.grande input { font-size: 19px; padding: 18px 20px; }
+.buscador.grande { max-width: none; }
+.buscador.grande input { font-size: 19px; padding: 18px 20px 18px 50px; }
+.buscador.grande::before { left: 19px; width: 20px; height: 20px; }
 
 .teclas { display: grid; gap: 12px; margin-top: 22px; }
 .tecla {

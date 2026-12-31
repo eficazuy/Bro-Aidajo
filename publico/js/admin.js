@@ -197,7 +197,7 @@ async function tablero() {
         <div id="rechazado" class="aviso malo" style="margin:20px 32px 0" hidden></div>
         <main class="pagina" id="donde"></main>
         <footer class="pie">
-          <span><strong>Bro<i>\u00b0</i> Aidajo</strong> · ${esc(yo.empresaNombre || 'tu depósito')}</span>
+          <span><strong>Bro<i>\u00b0</i> Sofisticado</strong></span>
           <span class="reloj" id="reloj"></span>
         </footer>
       </div>

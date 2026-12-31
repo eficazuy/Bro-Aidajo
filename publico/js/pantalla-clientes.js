@@ -54,8 +54,12 @@ function dibujar(donde, texto) {
   const vistos = filtrar(todos, texto, ['clienteId', 'nombre', 'rut']).filter((c) => c.activo !== false || texto);
   if (!vistos.length) { lista.innerHTML = vacio('No hay ningún cliente que diga eso.'); return; }
 
+  // El renglón entero abre el cliente, como en el resto de la plataforma. Un
+  // botón "Abrir" al costado obliga a apuntar a un blanco chico para hacer lo
+  // único que ese renglón hace.
   lista.innerHTML = vistos.map((c) => `
-    <div class="renglon">
+    <button class="renglon tocable" data-editar="${esc(c.clienteId)}">
+      <span class="numero">${esc((c.nombre || '?').trim().charAt(0).toUpperCase())}</span>
       <span class="crece">
         <span class="nombre">${esc(c.nombre)}${c.activo === false ? ' · <em>dado de baja</em>' : ''}</span>
         <div class="al-pie">
@@ -65,8 +69,7 @@ function dibujar(donde, texto) {
           ${c.condiciones?.horarioRecepcion ? ` · recibe ${esc(c.condiciones.horarioRecepcion)}` : ''}
         </div>
       </span>
-      <button class="boton callado chico" data-editar="${esc(c.clienteId)}">Abrir</button>
-    </div>`).join('');
+    </button>`).join('');
 
   lista.querySelectorAll('[data-editar]').forEach((b) => {
     b.onclick = () => editar(todos.find((c) => c.clienteId === b.dataset.editar), donde);

@@ -316,6 +316,13 @@ try {
   afirmar((await pc.textContent('.al-costado h2')).trim() !== primera,
     'tocar otra posición no cambió el costado: hay que cerrar y volver a abrir, que es el paso de más');
 
+  // Y se tiene que poder cerrar. Abrirlo sin querer y que no haya forma de
+  // sacarlo es peor que no tenerlo.
+  await pc.click('.al-costado .cerrar-costado');
+  await pc.waitForTimeout(300);
+  afirmar(!(await pc.isVisible('.al-costado .hoja')),
+    'el detalle del costado no se puede cerrar: el que lo abrió por error se queda con él puesto');
+
   // ================= 14. un inventario abierto por error se cancela
   //
   // Faltaba, y era el hueco más caro: cerrarlo exige contar todas las líneas,

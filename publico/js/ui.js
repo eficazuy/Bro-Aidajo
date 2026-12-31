@@ -88,7 +88,10 @@ export function hojaAlCostado(donde, contenido, { ancha = false } = {}) {
     donde.classList.add('con-costado');
   }
 
-  panel.innerHTML = `<div class="hoja">${contenido}</div>`;
+  panel.innerHTML = `<div class="hoja">
+    <button class="cerrar-costado" type="button" aria-label="Cerrar">\u00d7</button>
+    ${contenido}</div>`;
+  panel.querySelector('.cerrar-costado').onclick = () => { panel.innerHTML = ''; };
   panel.scrollIntoView?.({ block: 'nearest' });
   // Lo que devuelve se comporta como la tapa de una hoja: quien lo tenga puede
   // sacarlo de la pantalla sin saber dónde terminó dibujado.

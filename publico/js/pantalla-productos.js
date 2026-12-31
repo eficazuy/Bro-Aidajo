@@ -22,6 +22,7 @@ export async function pintarProductos(donde) {
         <button id="bajar" class="boton callado" disabled>Bajar planilla</button>
       </div>
     </div>
+    <div id="resumen" class="tarjetas" style="margin:24px 0 22px"></div>
     <label class="buscador"><input id="buscar" placeholder="Buscá por SKU, descripción o código de barras"></label>
     <div id="lista" class="lista"></div>`;
 
@@ -45,6 +46,20 @@ export async function pintarProductos(donde) {
 
 function dibujar(donde, texto) {
   const lista = donde.querySelector('#lista');
+  const resumen = donde.querySelector('#resumen');
+
+  // Un producto sin código de barras es un producto que el Bro no puede
+  // escanear: lo va a tener que buscar por descripción con el celular en una
+  // mano. Por eso es una de las tres cifras y no un detalle de la ficha.
+  const enPie = todos.filter((p) => p.activo !== false);
+  const sinCodigo = enPie.filter((p) => !(p.barcodes || []).length).length;
+  resumen.innerHTML = !todos.length ? '' : [
+    ['Productos', enPie.length, false],
+    ['Sin código de barras', sinCodigo, sinCodigo > 0],
+    ['Dados de baja', todos.length - enPie.length, false]
+  ].map(([t, n, mal]) =>
+    `<div class="tarjeta cifra"><span class="dato${mal ? ' cuidado' : ''}">${numero(n)}</span><span class="rotulo">${t}</span></div>`).join('');
+
   if (!todos.length) {
     lista.innerHTML = vacio('Todavía no hay productos. Podés cargar el primero a mano o subir tu planilla; si no tenés el formato, bajate el modelo.');
     return;
