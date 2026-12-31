@@ -79,6 +79,7 @@ const TODAS = [
   { id: 'stock', nombre: 'Lo que hay', traer: () => import('./pantalla-existencias.js').then((m) => m.pintarExistencias) },
   { id: 'pallets', nombre: 'Pallets', traer: () => import('./pantalla-pallets.js').then((m) => m.pintarPallets) },
   { id: 'cargas', nombre: 'Cargas', traer: () => import('./pantalla-importaciones.js').then((m) => m.pintarImportaciones), modulo: 'importaciones' },
+  { id: 'conteos', nombre: 'Inventarios', traer: () => import('./pantalla-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' },
   { id: 'libro', nombre: 'El libro', traer: () => import('./pantalla-libro.js').then((m) => m.pintarLibro) }
 ];
 

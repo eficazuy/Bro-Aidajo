@@ -63,6 +63,8 @@ alta no podía mover nada, y que la cámara quedaba prendida al salir de la pant
   alguien parado en un pasillo sin señal no sabe si esperar o si se colgó.
 - **La cámara se apaga al salir.** Una que queda prendida se come la batería del turno, y en el
   pasillo no hay dónde enchufar.
+- **Una lista vacía sin señal no es una lista vacía.** Si la respuesta vino de la cache y vino
+  vacía, se dice; mostrarla como "no hay nada" es inventar un dato.
 
 ## Estética
 Se define al final, con todo funcionando. Mientras tanto la plataforma se construye **elegante,

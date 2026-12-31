@@ -34,16 +34,17 @@ Los pasos completos, y cómo se arma un cliente nuevo, están en
 
 ## Estado
 
-**Pasos 1 a 5 hechos, y el terminal del Bro:** empresa, miembros, login del admin, alta de un Bro por QR, el aviso de
+**Pasos 1 a 6 hechos, con el terminal del Bro:** empresa, miembros, login del admin, alta de un Bro por QR, el aviso de
 versión nueva, los maestros de productos y posiciones con carga masiva por planilla, y el motor
 de stock: existencias, el libro de movimientos, carga, traslado y ajuste con motivo, andando sin
 señal y con varios Bros a la vez, y los pallets: armar, ubicar, mover, desarmar, rearmar y la
 etiqueta con QR, y el control de cargas en el muelle, donde controlar no es ingresar. El celular
 del Bro ya escanea con la cámara las etiquetas de posiciones y pallets, busca por código de
-barras o por nombre, carga y saca mercadería, maneja pallets y controla las cargas. El orden de
-los pasos que siguen está en la sección 8 de
-[`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene son los conteos de
-inventario.
+barras o por nombre, carga y saca mercadería, maneja pallets y controla las cargas. Los
+inventarios se cuentan por zona, posición, producto, listado o ABC, a ciegas, con recuento de
+las diferencias y ajuste firmado que nunca es automático. El orden de los pasos que siguen está
+en la sección 8 de [`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); el que viene son las
+tareas y el tablero en vivo.
 
 ## Verlo en tu computadora
 

@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
 // suben por FTP los archivos cambiados. Nada más.
-const VERSION = '2.1.0';
+const VERSION = '2.2.0';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 
@@ -29,6 +29,9 @@ const LO_BASICO = [
   'js/maestros.js',
   'js/stock.js',
   'js/pallets.js',
+  // Un inventario se cuenta caminando el depósito, que es donde no hay señal.
+  'js/conteos.js',
+  'js/terminal-conteos.js',
   'js/ui.js',
   'js/vendor/jsqr.js',
   'js/vendor/firebase-app.js',

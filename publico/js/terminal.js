@@ -68,7 +68,8 @@ function pedileElQR(porque = '') {
 const PANTALLAS = [
   { id: 'escanear', traer: () => import('./terminal-escanear.js').then((m) => m.pintarEscanear) },
   { id: 'cosa', traer: () => import('./terminal-cosa.js').then((m) => m.pintarCosa) },
-  { id: 'cargas', traer: () => import('./terminal-cargas.js').then((m) => m.pintarCargas), modulo: 'importaciones' }
+  { id: 'cargas', traer: () => import('./terminal-cargas.js').then((m) => m.pintarCargas), modulo: 'importaciones' },
+  { id: 'conteos', traer: () => import('./terminal-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' }
 ];
 
 let apagarLoAnterior = null;
@@ -128,6 +129,7 @@ function turno() {
       </label>
       <div class="teclas">
         ${MODULOS.importaciones ? '<button class="tecla" data-ir="cargas"><strong>Cargas</strong><span>Controlar lo que llegó</span></button>' : ''}
+        ${MODULOS.conteos ? '<button class="tecla" data-ir="conteos"><strong>Inventario</strong><span>Contar lo que hay</span></button>' : ''}
         <button class="tecla" data-ir="escanear"><strong>Pallets</strong><span>Escaneá la etiqueta del pallet</span></button>
       </div>
     </main>`);

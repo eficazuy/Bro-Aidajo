@@ -446,15 +446,34 @@ El inventario como sesión: alguien lo empieza, sobre un alcance elegido, y se p
 | `estado` | `abierto` \| `pausado` \| `cerrado` | |
 | `asignadoA` | array de numeroBro | varios Bros contando la misma sesión |
 | `iniciadoPor`, `cerradoPor` | | |
-| `congelado` | bool | **si el alcance se congela, los movimientos sobre esas ubicaciones se frenan mientras dure el conteo**. Si no, el encargado cuenta 40, alguien saca 6, y la diferencia la paga él |
+| `contadas` | number | para mostrar el avance sin leer las líneas |
+
+**EL CONGELAMIENTO DEL ALCANCE NO SE HIZO, Y SE CAMBIÓ POR ALGO MEJOR.** La idea era frenar
+los movimientos sobre esas posiciones mientras durara el conteo, para que no pasara que el
+encargado cuente 40, alguien saque 6, y la diferencia la pague él. Pero eso para el depósito,
+que es caro, y además no se puede hacer cumplir de verdad desde las reglas sin pagar una
+lectura extra en **cada** movimiento, para siempre, por una función que se usa unos días al
+año. Lo que se hizo en su lugar resuelve el mismo problema sin parar nada:
+
+1. **La foto se saca al contar, no al abrir.** Lo esperado de una línea es lo que el sistema
+   decía en el instante en que se escribió lo contado.
+2. **Una línea que se movió después de contada no se ajusta.** Al ajustar se mira el stock otra
+   vez: si no es el mismo que cuando se contó, alguien tocó esa posición, la plataforma lo dice
+   y pide recontarla. No hace falta leer el libro ni un índice nuevo: si el número cambió, se
+   movió.
+
+Si algún cliente igual quiere frenar el depósito mientras cuenta, se agrega; pero arranca así.
 
 #### `.../conteos/{conteoId}/lineas/{lineaId}`
 
 | campo | tipo |
 |---|---|
 | `ubicacion`, `palletId`, `sku`, `loteId` | |
-| `esperado` | number (la foto del stock al abrir la sesión) |
+| `esperadoAlAbrir` | number — la foto al abrir, sólo para el informe |
+| `esperado` | number \| null — **la foto al contar, que es la que manda** |
 | `contado` | number \| null |
+| `aparecida` | bool — mercadería que estaba en el estante y no en la lista |
+| `movida` | bool — alguien la tocó después de contarla, así que no se ajusta |
 | `diferencia` | number |
 | `contadoPor`, `contadoEl` | |
 | `recuento` | number \| null — **el segundo conteo de las líneas con diferencia** |
@@ -466,6 +485,45 @@ Dos reglas de oficio que el modelo tiene que sostener:
   con dos diferencias adentro, y es el error más caro de todos porque pasa inadvertido.
 - **Una diferencia se recuenta antes de ajustar.** La mitad de las diferencias son de conteo,
   no de stock. El ajuste nunca es automático: la app no toca el inventario sola.
+
+### Lo que quedó andando de los conteos
+
+El inventario como sesión: el encargado elige el alcance, el piso cuenta caminando y las
+diferencias se resuelven de a una. Seis alcances: todo el depósito, zonas, posiciones elegidas,
+productos elegidos, un listado que se sube en CSV, y ABC.
+
+1. **El ABC se calcula por movimiento, no por plata.** Un producto barato que sale todos los
+   días se descuadra mucho más que uno caro que sale una vez por mes. A es el 20% con más
+   movimientos, B el 30% que sigue, C el resto. Para eso sirve de verdad: los que más se mueven
+   se cuentan seguido y los que duermen, una vez al año.
+
+2. **El conteo se camina por posición, no por producto.** Nadie recorre un depósito en orden
+   alfabético de SKU. La pantalla del celular agrupa por posición y dice cuántas líneas faltan
+   en cada una.
+
+3. **Lo que apareció también se cuenta.** Un conteo que sólo recorre lo que el sistema dice que
+   hay nunca encuentra la mercadería de más, y esa es la mitad del valor de caminar el
+   depósito: lo que falta se nota solo el día que se va a buscar, lo que sobra no se nota
+   nunca. El Bro suma la línea desde el celular y nace con esperado cero.
+
+4. **Antes de empezar se dice cuántas líneas son.** Contar 900 no es lo mismo que contar 12, y
+   eso se decide antes de mandar a alguien a caminar.
+
+5. **Contar no mueve un solo bulto**, y hay una prueba que cuenta los movimientos antes y
+   después. El ajuste es un segundo acto que aprueba el admin, escribe un movimiento de ajuste
+   con su motivo (Faltante o Sobrante), queda firmado y dice de qué inventario salió.
+
+6. **Una diferencia se recuenta antes de ajustar**, y el recuento se pide sin soplar el número:
+   si se lo decís, el segundo conteo no es un conteo, es copiar. Las reglas sostienen el
+   reparto: un Bro cuenta y cierra, pero no puede marcar una línea como ajustada ni dejar el
+   inventario en "ajustado", y eso está probado con su token, por fuera de la app.
+
+**Y UNA QUE APARECIÓ CONSTRUYENDO, que vale para cualquier pantalla que liste algo:** una lista
+vacía sin señal NO es una lista vacía. Firestore contesta con lo que el teléfono tiene
+guardado, y de una colección que nunca leyó eso es nada; pero "nada" en un inventario se lee
+como "ya está todo contado". Ahora, si la respuesta vino de la cache y vino vacía, la pantalla
+dice que ese inventario todavía no se bajó a ese celular y que hay que abrirlo una vez con
+señal.
 
 ### `empresas/{e}/tareas/{tareaId}`
 Lo que la empresa le manda a una persona.
@@ -703,7 +761,7 @@ ninguno obliga a volver sobre el anterior.
 | 4 ✅ | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
 | 5 ✅ | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
 | 5 bis ✅ | El terminal del Bro: cámara, buscador central, pallets y cargas | El celular del depósito |
-| 6 | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
+| 6 ✅ | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
 | 7 | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
 | 8 | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
 | 9 | Estética por temas | Lo último, con todo funcionando |

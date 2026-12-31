@@ -410,6 +410,18 @@ select, input[type='date'] {
   .boton { display: none !important; }
 }
 
+/* ---- Varias cosas para marcar, como las zonas de un inventario.
+   Tildes grandes y con aire: esto se toca también en un celular. ---- */
+.tildes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.tilde {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 10px 14px; border-radius: 999px;
+  border: 1px solid var(--borde); background: var(--superficie-alta);
+  color: var(--tinta); cursor: pointer; user-select: none;
+}
+.tilde:hover { border-color: var(--acento); }
+.tilde input { width: 18px; height: 18px; accent-color: var(--acento); }
+
 /* =======================================================================
    EL TERMINAL DEL BRO
    Un celular, de parado, con guantes y a veces con sol de frente. Todo lo

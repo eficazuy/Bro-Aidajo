@@ -228,12 +228,33 @@ service cloud.firestore {
         }
       }
 
+      // El inventario. El alcance lo elige el admin; el piso cuenta; el
+      // ajuste lo aprueba el admin. Igual que en una carga, contar y decidir
+      // son dos actos distintos y los firma gente distinta.
       match /conteos/{conteo} {
         allow read: if soyDelDeposito(empresa);
-        allow write: if soyDelDeposito(empresa);
+        allow create, delete: if soyAdmin(empresa);
+        // El Bro termina de contar y puede pausar, pero NO puede dejarlo en
+        // 'ajustado': eso es decir que la empresa se come la diferencia.
+        allow update: if soyAdmin(empresa)
+          || (soyDelDeposito(empresa)
+              && request.resource.data.estado in ['abierto', 'pausado', 'cerrado']);
+
         match /lineas/{linea} {
           allow read: if soyDelDeposito(empresa);
-          allow write: if soyDelDeposito(empresa);
+          allow delete: if soyAdmin(empresa);
+          // El piso SÍ crea líneas: es como se anota la mercadería que
+          // apareció donde el sistema no tenía nada, que es la mitad del
+          // valor de contar. Lo que no puede es nacer ya ajustada.
+          allow create: if soyAdmin(empresa)
+            || (soyDelDeposito(empresa) && request.resource.data.ajustada == false);
+          // Contar es escribir lo contado. Marcar una línea como ajustada
+          // mueve stock, y eso lo firma el admin.
+          allow update: if soyAdmin(empresa)
+            || (soyDelDeposito(empresa) && soloCambia([
+                 'esperado', 'contado', 'diferencia', 'contadoPor', 'contadoEl',
+                 'recontada', 'observacion', 'movida'
+               ]));
         }
       }
 
