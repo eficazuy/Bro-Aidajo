@@ -1,0 +1,9 @@
+/* MAQUETA. No es la app: es para mirar y decidir. Los datos son inventados. */
+@font-face { font-family: 'Outfit'; src: url('../../publico/fonts/outfit.woff2') format('woff2');
+  font-weight: 100 900; font-display: swap; }
+@font-face { font-family: 'Manrope'; src: url('../../publico/fonts/manrope.woff2') format('woff2');
+  font-weight: 200 800; font-display: swap; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: 'Manrope', system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+.t { font-family: 'Outfit', system-ui, sans-serif; letter-spacing: -0.035em; }

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><title>Maqueta · el recreo</title>
+<link rel="stylesheet" href="maqueta.css">
+<style>
+:root { --fondo: #0D1B2A; --tarjeta: #14283C; --alta: #183049; --linea: rgba(214,236,255,.12);
+  --tinta: #F0F7FF; --suave: #9FB8D0; --acento: #E8A317; --claro: #FFC94D; --sobre: #15202E; --bien: #52C08A; }
+body { background: var(--fondo); color: var(--tinta); width: 390px; min-height: 1180px; margin: 0 auto; padding: 0 20px 100px; }
+header { padding: 22px 0 16px; display: flex; align-items: center; justify-content: space-between; }
+header h1 { font-family: 'Outfit'; font-weight: 800; font-size: 29px; letter-spacing: -.04em; }
+header p { font-size: 13px; color: var(--suave); margin-top: 4px; }
+.reloj { text-align: right; } .reloj b { font-family: 'Outfit'; font-weight: 700; font-size: 20px; display: block; }
+.reloj span { font-size: 11.5px; color: var(--suave); }
+.tarjeta { background: var(--tarjeta); border: 1px solid var(--linea); border-radius: 24px; padding: 17px 18px; margin-bottom: 13px; }
+.rotulo { font-size: 10.5px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--acento); margin-bottom: 11px; }
+/* la radio */
+.radio { display: flex; align-items: center; gap: 14px; }
+.disco { width: 62px; height: 62px; border-radius: 999px; background: conic-gradient(from 0deg, #0B1724, #1D3A57, #0B1724);
+  border: 2px solid rgba(255,201,77,.5); display: grid; place-items: center; flex-shrink: 0; }
+.disco i { width: 16px; height: 16px; border-radius: 999px; background: var(--acento); display: block; }
+.radio .q { flex: 1; min-width: 0; } .radio .q b { font-family: 'Outfit'; font-weight: 700; font-size: 18px; display: block; }
+.radio .q span { font-size: 12.5px; color: var(--suave); }
+.radio .play { width: 50px; height: 50px; border-radius: 999px; background: var(--acento); color: var(--sobre);
+  border: 0; display: grid; place-items: center; }
+.radio .play svg { width: 20px; height: 20px; fill: currentColor; }
+.emisoras { display: flex; gap: 7px; overflow: hidden; margin-top: 14px; }
+.chip { padding: 7px 12px; border-radius: 999px; background: var(--alta); border: 1px solid var(--linea);
+  font-size: 12px; color: #C8DAEC; white-space: nowrap; }
+.chip.viva { background: rgba(232,163,23,.18); border-color: rgba(232,163,23,.5); color: var(--claro); font-weight: 700; }
+/* fútbol */
+.partido { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid rgba(214,236,255,.07); }
+.partido:last-child { border: 0; padding-bottom: 0; }
+.partido .e { flex: 1; font-size: 14.5px; font-weight: 600; }
+.partido .e.v { text-align: right; }
+.marcador { font-family: 'Outfit'; font-weight: 800; font-size: 17px; background: var(--alta); border-radius: 10px;
+  padding: 5px 11px; letter-spacing: .02em; }
+.marcador.pre { font-family: 'Manrope'; font-weight: 600; font-size: 12.5px; color: var(--suave); background: transparent; }
+.liga { display: flex; gap: 7px; margin-bottom: 12px; }
+/* F1 */
+.f1 { display: flex; align-items: center; gap: 13px; }
+.f1 .num { font-family: 'Outfit'; font-weight: 800; font-size: 30px; color: var(--claro); line-height: 1; }
+.tabla { margin-top: 13px; }
+.tabla div { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+.tabla .p { width: 22px; font-family: 'Outfit'; font-weight: 800; color: var(--suave); }
+.tabla .n { flex: 1; font-weight: 600; } .tabla .pt { font-family: 'Outfit'; font-weight: 700; }
+/* noticias */
+.noticia { padding: 11px 0; border-bottom: 1px solid rgba(214,236,255,.07); }
+.noticia:last-child { border: 0; padding-bottom: 0; }
+.noticia b { font-size: 14.5px; font-weight: 700; line-height: 1.3; display: block; }
+.noticia span { font-size: 12.5px; color: var(--suave); display: block; margin-top: 4px; line-height: 1.35; }
+/* temas */
+.temas { display: flex; gap: 9px; }
+.tema { flex: 1; height: 66px; border-radius: 17px; overflow: hidden; position: relative; border: 2px solid transparent; }
+.tema.puesto { border-color: var(--acento); }
+.tema img { width: 100%; height: 100%; object-fit: cover; }
+.tema span { position: absolute; left: 0; right: 0; bottom: 0; font-size: 10.5px; font-weight: 700; text-align: center;
+  padding: 10px 0 4px; background: linear-gradient(180deg, transparent, rgba(5,12,20,.85)); }
+</style></head>
+<body>
+<header>
+  <div><h1>Recreo</h1><p>Diez minutos y volvemos.</p></div>
+  <div class="reloj"><b>15:42</b><span>mié 31 dic</span></div>
+</header>
+
+<div class="tarjeta">
+  <div class="rotulo">La radio</div>
+  <div class="radio">
+    <div class="disco"><i></i></div>
+    <div class="q"><b>Radio Pipí Cucú</b><span>Montevideo · De todo un poco</span></div>
+    <button class="play"><svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg></button>
+  </div>
+  <div class="emisoras"><span class="chip viva">Pipí Cucú</span><span class="chip">Babel</span><span class="chip">FIP</span><span class="chip">Paradise</span></div>
+</div>
+
+<div class="tarjeta">
+  <div class="rotulo">Fútbol</div>
+  <div class="liga"><span class="chip viva">Uruguay</span><span class="chip">Premier</span><span class="chip">LaLiga</span><span class="chip">Libertadores</span></div>
+  <div class="partido"><span class="e">Peñarol</span><span class="marcador">2 · 1</span><span class="e v">Danubio</span></div>
+  <div class="partido"><span class="e">Nacional</span><span class="marcador">0 · 0</span><span class="e v">Liverpool</span></div>
+  <div class="partido"><span class="e">Defensor</span><span class="marcador pre">dom 20:00</span><span class="e v">Cerro Largo</span></div>
+</div>
+
+<div class="tarjeta">
+  <div class="rotulo">Fórmula 1</div>
+  <div class="f1">
+    <div class="num">R1</div>
+    <div><b style="font-family:'Outfit';font-weight:700;font-size:17px">GP de Australia</b>
+      <div style="font-size:12.5px;color:var(--suave);margin-top:3px">Melbourne · domingo 8 de marzo, 02:00</div></div>
+  </div>
+  <div class="tabla">
+    <div><span class="p">1</span><span class="n">Max Verstappen</span><span class="pt">310</span></div>
+    <div><span class="p">2</span><span class="n">Lando Norris</span><span class="pt">285</span></div>
+    <div><span class="p">3</span><span class="n">Charles Leclerc</span><span class="pt">241</span></div>
+  </div>
+</div>
+
+<div class="tarjeta">
+  <div class="rotulo">Noticias</div>
+  <div class="noticia"><b>Se viene un fin de semana de calor en todo el país</b><span>Inumet pronostica máximas de 34 grados para el litoral y la costa…</span></div>
+  <div class="noticia"><b>El puerto de Montevideo cerró el año con más movimiento de contenedores</b><span>El crecimiento fue del 9% respecto al año pasado…</span></div>
+</div>
+
+<div class="tarjeta">
+  <div class="rotulo">El tema</div>
+  <div class="temas">
+    <div class="tema puesto"><img src="../../publico/img/temas/celeste.webp" alt=""><span>Celeste</span></div>
+    <div class="tema"><img src="../../publico/img/temas/costa.webp" alt=""><span>Costa</span></div>
+    <div class="tema"><img src="../../publico/img/temas/islas.webp" alt=""><span>Islas</span></div>
+    <div class="tema"><img src="../../publico/img/temas/noche.webp" alt=""><span>Noche</span></div>
+  </div>
+</div>
+</body></html>
