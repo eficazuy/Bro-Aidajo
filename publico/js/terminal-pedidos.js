@@ -10,6 +10,8 @@ import { listarProductos } from './maestros.js';
 import { traerCliente } from './clientes.js';
 import { listarPedidos, traerPedido, lineasDelPedido, tomarDeLaLinea, terminarPreparacion } from './pedidos.js';
 import { esc, numero, avisar, hoja, vacio } from './ui.js';
+import { exigirCantidad } from './numeros.js';
+import { SIN_LOTE } from './stock.js';
 import { ir } from './terminal.js';
 
 let productos = [];
@@ -108,6 +110,39 @@ async function verPedido(pantalla, id, yo) {
   };
 }
 
+/**
+ * EL LOTE QUE SACÓ, NO EL QUE SE LE SUGIRIÓ.
+ *
+ * Se anotaba siempre el de la primera sugerencia, sacara el Bro el que
+ * sacara. El día que haya que retirar un producto del mercado, la pregunta es
+ * "a qué clientes les fue este lote", y esa respuesta sale de acá: si está
+ * mal, se retira de más o, peor, se retira de menos.
+ */
+function lotesParaElegir(linea) {
+  const vistos = new Map();
+  for (const s of linea.sugerencias || []) {
+    if (!vistos.has(s.loteId)) {
+      vistos.set(s.loteId, {
+        loteId: s.loteId,
+        comoSeLee: s.loteId === SIN_LOTE
+          ? 'Sin lote'
+          : `${String(s.loteId).split('__').pop()}${s.vencimiento ? ` · vence ${s.vencimiento}` : ''}`
+      });
+    }
+  }
+  if (!vistos.size) vistos.set(SIN_LOTE, { loteId: SIN_LOTE, comoSeLee: 'Sin lote' });
+  return [...vistos.values()];
+}
+
+function elLoteElegido(tapa, sugerencia) {
+  const elegido = tapa.querySelector('#lote')?.value;
+  if (!elegido) return sugerencia.loteId || undefined;
+  if (elegido !== '__otro') return elegido;
+  const escrito = tapa.querySelector('#otro-lote')?.value.trim();
+  if (!escrito) throw new Error('Escribí el número del lote que sacaste, o elegí uno de la lista.');
+  return escrito;
+}
+
 function tomar(pantalla, pedido, linea, yo) {
   const falta = linea.cantidadPedida - (linea.cantidadPreparada || 0);
   const s = (linea.sugerencias || [])[0] || {};
@@ -124,9 +159,25 @@ function tomar(pantalla, pedido, linea, yo) {
       <label class="campo"><span>De qué pallet</span><input id="pallet" value="${esc(s.palletId && s.palletId !== 'SIN-PALLET' ? s.palletId : '')}" placeholder="Si es suelto, vacío"></label>
       <label class="campo"><span>Cuántos</span><input id="cantidad" inputmode="decimal" value="${falta > 0 ? falta : ''}"></label>
     </div>
+    ${MODULOS.lotes ? `<label class="campo"><span>De qué lote</span>
+      <select id="lote">
+        ${lotesParaElegir(linea).map((x) => `<option value="${esc(x.loteId)}"${x.loteId === s.loteId ? ' selected' : ''}>${esc(x.comoSeLee)}</option>`).join('')}
+        <option value="__otro">Otro lote, lo escribo</option>
+      </select>
+    </label>
+    <label class="campo" id="campo-otro-lote" hidden><span>Número del lote que sacaste</span>
+      <input id="otro-lote" autocomplete="off" placeholder="El que dice la caja">
+    </label>` : ''}
     <div id="dicho-tomar" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Anotarlo</button>
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  const elLote = tapa.querySelector('#lote');
+  if (elLote) {
+    elLote.onchange = () => {
+      tapa.querySelector('#campo-otro-lote').hidden = elLote.value !== '__otro';
+    };
+  }
 
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
   tapa.querySelector('#guardar').onclick = async () => {
@@ -136,8 +187,9 @@ function tomar(pantalla, pedido, linea, yo) {
       await tomarDeLaLinea(pedido.pedidoId, linea.sku, {
         ubicacion: tapa.querySelector('#ubicacion').value.trim(),
         palletId: tapa.querySelector('#pallet').value.trim() || undefined,
-        loteId: s.loteId || undefined,
-        cantidad: Number(tapa.querySelector('#cantidad').value)
+        loteId: elLoteElegido(tapa, s),
+        cantidad: exigirCantidad(tapa.querySelector('#cantidad').value,
+          productos.find((x) => x.sku === linea.sku)?.unidadBase || 'UN')
       });
       tapa.remove();
       await verPedido(pantalla, pedido.pedidoId, yo);

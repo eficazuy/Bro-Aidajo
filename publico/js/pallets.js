@@ -145,10 +145,13 @@ export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimien
   if (desde) {
     const u = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', desde.ubicacion));
     if (!u.exists() && !u.metadata?.fromCache) throw new Error(`La posición ${desde.ubicacion} no existe. Fijate la etiqueta.`);
-    const { alcanza, tiene, miro } = await hayDondeSacar({
+    const { alcanza, tiene, miro, libre, reservado } = await hayDondeSacar({
       ubicacion: desde.ubicacion, palletId: desde.palletId || SIN_PALLET, sku, loteId, cantidad
     });
     if (miro && !alcanza) throw new Error(`En ${desde.ubicacion} hay ${tiene} y estás subiendo ${cantidad}.`);
+    if (miro && reservado > 0 && cantidad > libre) {
+      throw new Error(`En ${desde.ubicacion} hay ${tiene}, pero ${reservado} están comprometidas para un pedido. Libres quedan ${libre}.`);
+    }
   }
 
   const lote = writeLote(db);
@@ -207,6 +210,21 @@ export async function ubicarPallet({ palletId, ubicacion }) {
 
   const lineas = await loQueTiene(palletId);
   noSeaTanGrande(lineas, 'moverlo');
+
+  // UN PALLET COMPROMETIDO NO SE MUEVE SIN AVISAR.
+  //
+  // La reserva está anotada en la existencia, que lleva la posición adentro de
+  // su nombre: moviendo el pallet, la reserva quedaba en la posición vieja -que
+  // queda vacía- y el pedido apuntaba a un lugar donde ya no hay nada. Se frena
+  // acá, diciendo para qué pedido está comprometido, en vez de arrastrar la
+  // reserva en silencio: si el pedido ya no va, el encargado lo cancela o le
+  // saca la línea, y entonces el pallet queda libre para moverse.
+  const comprometido = lineas.filter((e) => (e.reservado || 0) > 0);
+  if (comprometido.length) {
+    const cuanto = comprometido.reduce((a, e) => a + e.reservado, 0);
+    const para = await paraQuePedido(palletId).catch(() => null);
+    throw new Error(`${palletId} tiene ${cuanto} unidades comprometidas${para ? ` para el pedido ${para}` : ' para un pedido'}. Primero hay que prepararlo o soltar la reserva.`);
+  }
 
   // MOVER UN PALLET ES UN SOLO ACTO. Antes era una escritura por línea, más el
   // pallet, más las dos posiciones, cada una esperando al servidor: dos
@@ -294,6 +312,21 @@ export async function borrarPallet(palletId) {
   ocuparEn(lote, p.ubicacion, -1);
   lote.delete(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId));
   await mandarLote(lote);
+}
+
+/** Qué pedido tiene comprometido este pallet, para poder decirlo con nombre. */
+async function paraQuePedido(palletId) {
+  const r = await getDocs(query(
+    collection(db, 'empresas', EMPRESA.id, 'pedidos'),
+    where('estado', '==', 'en preparación')
+  ));
+  for (const d of r.docs) {
+    const lineas = await getDocs(collection(db, 'empresas', EMPRESA.id, 'pedidos', d.id, 'lineas'));
+    for (const l of lineas.docs) {
+      if ((l.data().sugerencias || []).some((s) => s.palletId === palletId)) return d.id;
+    }
+  }
+  return null;
 }
 
 /** La tarima se corrige sin tocar nada más: es un dato del pallet, no un hecho del depósito. */

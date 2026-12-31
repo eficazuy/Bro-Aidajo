@@ -15,7 +15,7 @@ import {
 } from './pedidos.js';
 import { listarMiembros } from './equipo.js';
 import { quienSoy } from './sesion.js';
-import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga, hojaAlCostado, preguntar } from './ui.js';
 
 let pedidos = [];
 let clientes = [];
@@ -25,9 +25,15 @@ let disponible = new Map();
 let yo = null;
 
 const plata = (n) => (n === null || n === undefined ? '—' : `$ ${numero(n)}`);
-const fecha = (t) => (t?.toDate
-  ? t.toDate().toLocaleDateString('es-UY', { day: '2-digit', month: '2-digit' })
-  : '—');
+const fecha = (t) => {
+  // Un día guardado como texto (2027-01-15) se muestra tal cual, sin pasarlo
+  // por Date: pasarlo por Date es justo lo que lo corría un día para atrás.
+  if (typeof t === 'string' && /^\d{4}-\d{2}-\d{2}/.test(t)) {
+    const [, mes, dia] = t.slice(0, 10).split('-');
+    return `${dia}/${mes}`;
+  }
+  return t?.toDate ? t.toDate().toLocaleDateString('es-UY', { day: '2-digit', month: '2-digit' }) : '—';
+};
 // El nombre que vale es el que el pedido se guardó el día que se hizo. La
 // lista de clientes es sólo el respaldo, por los pedidos viejos que no lo
 // tienen anotado.
@@ -230,11 +236,39 @@ function agregarLinea(id, tapa, refrescar) {
     const b = hoja2.querySelector('#guardar2');
     b.disabled = true;
     try {
-      await ponerLinea(id, { sku: sku.value.trim(), cantidadPedida: exigirCantidad(hoja2.querySelector('#cantidad').value, 'UN') });
+      const puesto = await ponerLineaPreguntando(id, {
+        sku: sku.value.trim(),
+        cantidadPedida: exigirCantidad(hoja2.querySelector('#cantidad').value, 'UN')
+      });
+      if (!puesto) { b.disabled = false; return; }
       hoja2.remove();
       await refrescar();
     } catch (e) { avisar(hoja2.querySelector('#dicho2'), e.message, 'malo'); b.disabled = false; }
   };
+}
+
+/**
+ * SI EL PRODUCTO YA ESTÁ EN EL PEDIDO, SE PREGUNTA.
+ *
+ * Agregarlo dos veces reemplazaba la cantidad en silencio: el que escribió 5
+ * creyendo que pedía 15 se entera cuando llega el camión. El motor se niega a
+ * decidir solo y acá se pregunta, con los dos números a la vista.
+ */
+async function ponerLineaPreguntando(id, datos, dicho) {
+  try {
+    await ponerLinea(id, datos);
+    return true;
+  } catch (e) {
+    if (!e.yaEstaba) throw e;
+    const suma = e.yaEstaba + datos.cantidadPedida;
+    const elige = await preguntar(e.message, [
+      { texto: `Sumar: queda en ${suma}`, valor: 'sumar' },
+      { texto: `Dejarlo en ${datos.cantidadPedida}`, valor: 'reemplazar' }
+    ]);
+    if (!elige) return false;
+    await ponerLinea(id, { ...datos, como: elige });
+    return true;
+  }
 }
 
 function mandarAPreparar(id, tapa, refrescar) {
@@ -312,7 +346,11 @@ function nuevoPedido(donde) {
         clienteId: cliente.value,
         direccionEntrega: tapa.querySelector('#direccion').value,
         referencia: tapa.querySelector('#referencia').value,
-        fechaEntrega: f ? new Date(f) : null,
+        // EL DÍA SE GUARDA COMO DÍA. `new Date('2026-12-31')` es medianoche en
+        // hora universal, que acá son las nueve de la noche del 30: el pedido
+        // se mostraba un día antes del que se había pedido. Una fecha de
+        // entrega no es un instante, es un día del almanaque.
+        fechaEntrega: f || null,
         prioridad: tapa.querySelector('#urgente').checked ? 'urgente' : 'normal',
         observacion: tapa.querySelector('#observacion').value
       });

@@ -42,6 +42,19 @@ export const ESTADOS = {
 /** Hasta acá se edita solo; de acá en adelante alguien ya caminó. */
 export const SE_EDITA_SOLO = ['borrador', 'confirmado'];
 
+/**
+ * LA ESTIBA DEL PEDIDO EN LA ZONA DE SALIDA.
+ *
+ * Lo que se prepara no se amontona suelto en el muelle: se apila como una
+ * estiba identificada con el número del pedido. Sin esto, dos pedidos del
+ * mismo producto quedan mezclados en la misma posición, despachar uno se lleva
+ * lo del otro, y cuando uno se cancela nadie sabe qué cajas eran de quién.
+ *
+ * Es el mismo lugar donde el modelo guarda el pallet: en la zona de salida, la
+ * unidad de manejo es el pedido.
+ */
+export const estibaDe = (pedidoId) => String(pedidoId);
+
 const firma = () => {
   const yo = quienSoy.cache;
   if (!yo) throw new Error('No se sabe quién sos: volvé a entrar.');
@@ -175,7 +188,16 @@ async function anotarElCambio(pedido, firmado, que) {
   });
 }
 
-export async function ponerLinea(pedidoId, { sku, presentacion = null, cantidadPedida }) {
+/**
+ * Poner o cambiar una línea.
+ *
+ * `como` dice qué hacer si el producto YA está en el pedido: 'sumar' le agrega
+ * la cantidad, 'reemplazar' la pisa. No hay un valor por defecto a propósito:
+ * agregar dos veces el mismo producto reemplazaba la cantidad en silencio, y
+ * el que escribió 5 pensando que pedía 15 se entera cuando llega el camión. La
+ * pantalla pregunta; el motor exige que le digan.
+ */
+export async function ponerLinea(pedidoId, { sku, presentacion = null, cantidadPedida, como = null }) {
   const pedido = await traerPedido(pedidoId);
   const yo = quienSoy.cache;
   const { firmado } = exigirQuePuedaEditar(pedido, yo);
@@ -184,30 +206,128 @@ export async function ponerLinea(pedidoId, { sku, presentacion = null, cantidadP
   if (!Number.isFinite(n) || n <= 0) throw new Error('La cantidad tiene que ser mayor que cero.');
   if (!sku) throw new Error('Falta el producto.');
 
-  const yaHay = (await lineasDelPedido(pedidoId)).length;
+  // EL PRODUCTO TIENE QUE EXISTIR. Antes entraba cualquier texto como código, y
+  // "cerveza" quedaba cargado como si fuera un SKU: el Bro después busca un
+  // producto que no existe y el pedido no se puede preparar.
+  const prod = await getDoc(doc(db, 'empresas', EMPRESA.id, 'productos', sku))
+    .then((d) => (d.exists() ? d.data() : null)).catch(() => null);
+  if (!prod) throw new Error(`No existe el producto ${sku}. Buscalo por nombre o escaneá su código.`);
+  if (prod.activo === false) throw new Error(`${prod.descripcion || sku} está dado de baja: no se puede pedir.`);
+
+  const lineas = await lineasDelPedido(pedidoId);
+  const antes = lineas.find((l) => l.lineaId === sku);
+
+  if (antes && (antes.cantidadPedida || 0) > 0 && !como) {
+    const e = new Error(`${prod.descripcion || sku} ya está en el pedido, con ${antes.cantidadPedida}. ¿Le sumo ${n} o lo dejo en ${n}?`);
+    e.yaEstaba = antes.cantidadPedida;
+    throw e;
+  }
+  const cantidad = (antes && como === 'sumar') ? (antes.cantidadPedida || 0) + n : n;
+
+  // LO QUE EL BRO YA CAMINÓ NO SE BORRA. Esta escritura pisaba
+  // `cantidadPreparada`, `sugerencias`, `tomado` y `liberado`: bajar un pedido
+  // de 10 a 6 con 4 ya sacados dejaba las 4 perdidas en el muelle y la reserva
+  // colgada para siempre. Ahora sólo cambia lo que se pidió, y la reserva se
+  // acomoda por la diferencia.
   await setDoc(unaLinea(pedidoId, sku), {
     sku,
-    presentacion: presentacion || null,
-    cantidadPedida: n,
-    cantidadPreparada: 0,
-    faltante: null,
-    motivoDelFaltante: null,
-    sugerencias: [],
-    tomado: [],
-    liberado: {},
-    precio: null,
-    importe: null,
-    orden: yaHay + 1,
+    presentacion: presentacion || antes?.presentacion || null,
+    cantidadPedida: cantidad,
+    ...(antes ? {} : {
+      cantidadPreparada: 0, faltante: null, motivoDelFaltante: null,
+      sugerencias: [], tomado: [], liberado: {}, precio: null, importe: null
+    }),
+    orden: antes?.orden ?? lineas.length + 1,
     tocado: serverTimestamp()
   }, { merge: true });
+
+  if (antes && pedido.estado === 'en preparación') await acomodarLaReserva(pedidoId, sku, cantidad);
   await anotarElCambio(pedido, firmado, `cambió la línea de ${sku}`);
 }
 
+/**
+ * LA RESERVA SIGUE A LO QUE SE PIDIÓ.
+ *
+ * Cuando una línea en preparación cambia de cantidad, lo reservado que ya no
+ * hace falta se suelta en el acto. Se suelta de lo que todavía no se tocó
+ * -nunca de lo que el Bro ya sacó-, empezando por el final del recorrido, que
+ * es lo que menos duele si después hay que volver a reservar.
+ */
+async function acomodarLaReserva(pedidoId, sku, cantidadNueva) {
+  const l = (await lineasDelPedido(pedidoId)).find((x) => x.lineaId === sku);
+  if (!l) return;
+  const yaSacado = l.cantidadPreparada || 0;
+  const reservaQueHaceFalta = Math.max(0, cantidadNueva - yaSacado);
+
+  const vivas = (l.sugerencias || []).map((sg) => {
+    const k = llaveDeExistencia({ ...sg, sku });
+    return { ...sg, k, viva: sg.cantidad - ((l.liberado || {})[k] || 0) };
+  }).filter((x) => x.viva > 0);
+
+  let sobra = vivas.reduce((a, x) => a + x.viva, 0) - reservaQueHaceFalta;
+  if (sobra <= 0) return;
+
+  const lote = writeLote(db);
+  const liberado = { ...(l.liberado || {}) };
+  for (const x of [...vivas].sort((a, b) => (b.secuencia ?? 0) - (a.secuencia ?? 0))) {
+    if (sobra <= 0) break;
+    const suelta = Math.min(x.viva, sobra);
+    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', x.k), { reservado: increment(-suelta) }, { merge: true });
+    liberado[x.k] = (liberado[x.k] || 0) + suelta;
+    sobra -= suelta;
+  }
+  lote.update(unaLinea(pedidoId, sku), { liberado, tocado: serverTimestamp() });
+  await mandarLote(lote);
+}
+
+/**
+ * Sacar una línea del pedido.
+ *
+ * No alcanza con poner la cantidad en cero: hay que soltar lo que tenía
+ * reservado -si no, ese stock queda comprometido para siempre y nadie se lo
+ * puede prometer a nadie- y pedir que devuelvan a una posición lo que el Bro
+ * ya había dejado en la zona de salida.
+ */
 export async function sacarLinea(pedidoId, sku) {
   const pedido = await traerPedido(pedidoId);
   const { firmado } = exigirQuePuedaEditar(pedido, quienSoy.cache);
+  const l = (await lineasDelPedido(pedidoId)).find((x) => x.lineaId === sku);
+
   await updateDoc(unaLinea(pedidoId, sku), { cantidadPedida: 0, tocado: serverTimestamp() });
+  if (pedido.estado === 'en preparación') {
+    await acomodarLaReserva(pedidoId, sku, 0);
+    if ((l?.cantidadPreparada || 0) > 0) {
+      await pedirQueLoGuarden(pedido, [{ sku, cantidad: l.cantidadPreparada }], 'una línea que se sacó del pedido');
+    }
+  }
   await anotarElCambio(pedido, firmado, `sacó la línea de ${sku}`);
+}
+
+/**
+ * LO QUE QUEDÓ EN LA SALIDA SIN DUEÑO SE GUARDA, Y ALGUIEN TIENE QUE IR.
+ *
+ * Una línea que se saca del pedido, o un pedido que se cancela después de
+ * preparado, dejan mercadería en la zona de salida que ya no es de nadie: no
+ * se ofrece como disponible -de la salida no se vende- y ningún pedido la
+ * puede tomar. Sin una tarea, se queda ahí hasta que alguien tropiece.
+ *
+ * La tarea se cierra sola cuando la mercadería se mueve de verdad, como
+ * cualquier otra: la cierra el trabajo, no un tilde.
+ */
+async function pedirQueLoGuarden(pedido, lineas, porque) {
+  if (!MODULOS.tareas) return 0;
+  const { mandarTarea } = await import('./tareas.js');
+  let puestas = 0;
+  for (const l of lineas) {
+    if (!(l.cantidad > 0)) continue;
+    await mandarTarea({
+      tipo: 'mover',
+      instruccion: `Guardá ${l.cantidad} de ${l.sku} que quedaron en ${pedido.ubicacionDeSalida}: ${porque} (${pedido.pedidoId}).`,
+      ref: { ubicacion: pedido.ubicacionDeSalida, sku: l.sku, palletId: pedido.pedidoId }
+    }).catch(() => null);
+    puestas++;
+  }
+  return puestas;
 }
 
 // --------------------------------------------------------------- confirmar
@@ -283,21 +403,27 @@ export function sugerirDe(hay, { sku, cantidad, ubicaciones = [], diasMinimos = 
     .filter((e) => e.sku === sku)
     .filter((e) => sePuedeVender(e, dondeEsta(e.ubicacion), { diasMinimos }).puede);
 
-  const enteros = sirven.filter((e) => e.palletId && e.palletId !== SIN_PALLET
-    && (e.cantidad - (e.reservado || 0)) === cantidad);
-  const resto = sirven.filter((e) => !enteros.includes(e));
+  // EL VENCIMIENTO MANDA, Y EL PALLET ENTERO SÓLO DESEMPATA.
+  //
+  // Estaba al revés: el pallet entero iba primero y se sugirió un lote que
+  // vence dentro de un año antes que uno que vence el mes que viene. Llevarse
+  // un pallet entero ahorra pasos, sí, pero el lote que quedó atrás se vuelve
+  // mercadería vieja en el fondo del rack y termina en la basura, que cuesta
+  // mucho más que los pasos que se ahorraron. Entre dos que vencen el mismo
+  // día -o cuando no hay fechas-, ahí sí gana el pallet entero, y después el
+  // recorrido.
+  const esEntero = (e) => e.palletId && e.palletId !== SIN_PALLET
+    && (e.cantidad - (e.reservado || 0)) === cantidad;
 
-  const ordenado = [
-    ...enteros,
-    ...resto.sort((a, b) => {
-      const porVencimiento = MODULOS.lotes ? vencePrimero(a, b) : 0;
-      if (porVencimiento) return porVencimiento;
-      const sa = dondeEsta(a.ubicacion)?.secuenciaPicking ?? Infinity;
-      const sb = dondeEsta(b.ubicacion)?.secuenciaPicking ?? Infinity;
-      if (sa !== sb) return sa - sb;
-      return String(a.ubicacion).localeCompare(String(b.ubicacion));
-    })
-  ];
+  const ordenado = [...sirven].sort((a, b) => {
+    const porVencimiento = MODULOS.lotes ? vencePrimero(a, b) : 0;
+    if (porVencimiento) return porVencimiento;
+    if (esEntero(a) !== esEntero(b)) return esEntero(a) ? -1 : 1;
+    const sa = dondeEsta(a.ubicacion)?.secuenciaPicking ?? Infinity;
+    const sb = dondeEsta(b.ubicacion)?.secuenciaPicking ?? Infinity;
+    if (sa !== sb) return sa - sb;
+    return String(a.ubicacion).localeCompare(String(b.ubicacion));
+  });
 
   const sugerencias = [];
   let falta = cantidad;
@@ -336,50 +462,64 @@ export async function aPreparacion(id, { asignadoA = null, ubicacionDeSalida = n
   const lineas = (await lineasDelPedido(id)).filter((l) => l.cantidadPedida > 0);
   const hay = await existencias();
 
-  // La reserva se escribe en la misma tanda que las sugerencias: o queda todo
-  // o no queda nada. Reservar sin anotar de dónde deja stock comprometido que
-  // nadie sabe para qué.
-  const lote = writeLote(db);
+  // DOS ENCARGADOS A LA VEZ NO PUEDEN RESERVAR LO MISMO.
+  //
+  // Esto leía las existencias y después escribía: dos personas tocando el
+  // botón al mismo tiempo, un viernes a la tarde, reservaban las dos el mismo
+  // pallet y el disponible quedaba prometiendo mercadería que no está. Acá se
+  // usa una transacción -que relee cada existencia y reintenta si cambió-, y
+  // se puede: esto lo hace el encargado desde la PC, con señal. En el celular
+  // del Bro no se usaría nunca, porque una transacción no anda sin red.
   const conRecorrido = [];
-  for (const l of lineas) {
-    const { sugerencias, falta } = sugerirDe(hay, { sku: l.sku, cantidad: l.cantidadPedida, ubicaciones });
-    for (const s of sugerencias) {
-      lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llaveDeExistencia({ ...s, sku: l.sku })), {
-        reservado: increment(s.cantidad)
-      }, { merge: true });
-      // Lo que ya se reservó no se le puede ofrecer a la línea siguiente.
-      const e = hay.find((x) => x.ubicacion === s.ubicacion && x.sku === l.sku
-        && (x.palletId || SIN_PALLET) === s.palletId && (x.loteId || SIN_LOTE) === s.loteId);
-      if (e) e.reservado = (e.reservado || 0) + s.cantidad;
+  await runTransaction(db, async (t) => {
+    conRecorrido.length = 0;
+    // Lo que de verdad hay AHORA, releído adentro de la transacción.
+    const alDia = [];
+    for (const e of hay) {
+      const ref = doc(db, 'empresas', EMPRESA.id, 'existencias', e.llave);
+      const d = await t.get(ref);
+      if (!d.exists()) continue;
+      alDia.push({ ...e, ...d.data(), llave: e.llave, ref });
     }
-    conRecorrido.push({ linea: l, sugerencias, falta });
-  }
 
-  // Las líneas se ordenan por el recorrido: una sola pasada por el depósito.
-  conRecorrido.sort((a, b) => {
-    const sa = a.sugerencias[0]?.secuencia ?? Infinity;
-    const sb = b.sugerencias[0]?.secuencia ?? Infinity;
-    return sa - sb;
-  });
-  conRecorrido.forEach(({ linea, sugerencias, falta }, i) => {
-    lote.update(unaLinea(id, linea.lineaId), {
-      sugerencias,
-      // NULL NO ES CERO: mientras nadie fue a buscar, no se sabe si falta.
-      faltaDesdeElVamos: falta > 0 ? falta : null,
-      orden: i + 1,
+    for (const l of lineas) {
+      const { sugerencias, falta } = sugerirDe(alDia, { sku: l.sku, cantidad: l.cantidadPedida, ubicaciones });
+      for (const s of sugerencias) {
+        const k = llaveDeExistencia({ ...s, sku: l.sku });
+        const e = alDia.find((x) => x.llave === k);
+        if (!e) continue;
+        t.set(e.ref, { reservado: (e.reservado || 0) + s.cantidad }, { merge: true });
+        // Lo que ya se reservó no se le puede ofrecer a la línea siguiente.
+        e.reservado = (e.reservado || 0) + s.cantidad;
+      }
+      conRecorrido.push({ linea: l, sugerencias, falta });
+    }
+
+    // Las líneas se ordenan por el recorrido: una sola pasada por el depósito.
+    conRecorrido.sort((a, b) => {
+      const sa = a.sugerencias[0]?.secuencia ?? Infinity;
+      const sb = b.sugerencias[0]?.secuencia ?? Infinity;
+      return sa - sb;
+    });
+    conRecorrido.forEach(({ linea, sugerencias, falta }, i) => {
+      t.update(unaLinea(id, linea.lineaId), {
+        sugerencias,
+        // NULL NO ES CERO: mientras nadie fue a buscar, no se sabe si falta.
+        faltaDesdeElVamos: falta > 0 ? falta : null,
+        orden: i + 1,
+        tocado: serverTimestamp()
+      });
+    });
+
+    t.update(cual(id), {
+      estado: 'en preparación',
+      asignadoA: asignadoA ?? null,
+      ubicacionDeSalida: salida,
+      aPreparacionPor: firma(),
+      aPreparacionEl: serverTimestamp(),
       tocado: serverTimestamp()
     });
   });
-
-  lote.update(cual(id), {
-    estado: 'en preparación',
-    asignadoA: asignadoA ?? null,
-    ubicacionDeSalida: salida,
-    aPreparacionPor: firma(),
-    aPreparacionEl: serverTimestamp(),
-    tocado: serverTimestamp()
-  });
-  await lote.commit();
 
   return {
     lineas: conRecorrido.length,
@@ -453,7 +593,7 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
     // zona de salida sin vencimiento y el control de salida no puede mirarlo.
     vencimiento: existencia.vencimiento ?? null,
     desde: { ubicacion, palletId },
-    hacia: { ubicacion: pedido.ubicacionDeSalida, palletId: SIN_PALLET },
+    hacia: { ubicacion: pedido.ubicacionDeSalida, palletId: estibaDe(pedidoId) },
     ref: { pedidoId },
     liberaReserva: suelta
   });
@@ -548,7 +688,7 @@ export async function despachar(id, { transporte = null } = {}) {
         cantidad,
         loteId,
         vencimiento: fechaDe.get(loteId) || null,
-        desde: { ubicacion: pedido.ubicacionDeSalida, palletId: SIN_PALLET },
+        desde: { ubicacion: pedido.ubicacionDeSalida, palletId: estibaDe(id) },
         motivo: null,
         ref: { pedidoId: id, clienteId: pedido.clienteId },
         clave: `DESP-${id}-${l.sku}-${loteId}`.replaceAll('/', '-').slice(0, 1400),
@@ -588,11 +728,28 @@ export async function cancelarPedido(id, { motivo = null } = {}) {
       }
     }
   }
+  // LO QUE YA ESTÁ EN LA SALIDA NO DESAPARECE PORQUE SE CANCELE EL PEDIDO.
+  //
+  // Cancelar soltaba las reservas y nada más, así que lo que el Bro ya había
+  // preparado quedaba en el muelle: no se ofrece como disponible -de la zona
+  // de salida no se vende- y ningún otro pedido lo puede tomar. Mercadería en
+  // el limbo, que aparece recién el día del inventario. Ahora el pedido queda
+  // "cancelado, falta guardar" y se manda la tarea de devolverlo a una
+  // posición; cuando alguien lo guarda de verdad, la tarea se cierra sola y el
+  // pedido deja de tener nada pendiente.
+  const enLaSalida = lineas
+    .filter((l) => (l.cantidadPreparada || 0) > 0)
+    .map((l) => ({ sku: l.sku, cantidad: l.cantidadPreparada }));
+
   lote.update(cual(id), {
     estado: 'cancelado', motivo: motivo || null,
+    faltaGuardar: enLaSalida.length > 0,
     canceladoPor: firma(), canceladoEl: serverTimestamp(), tocado: serverTimestamp()
   });
   await lote.commit();
+
+  if (enLaSalida.length) await pedirQueLoGuarden(pedido, enLaSalida, 'el pedido se canceló');
+  return { aGuardar: enLaSalida };
 }
 
 // ------------------------------------------------------------- el disponible

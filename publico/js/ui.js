@@ -26,6 +26,27 @@ export function hoja(contenido, { ancha = false } = {}) {
   return tapa;
 }
 
+/**
+ * UNA PREGUNTA CON LAS SALIDAS A LA VISTA.
+ *
+ * Para cuando la plataforma no puede decidir sola y adivinar sale caro. Cada
+ * opción dice lo que va a pasar, con el número adentro ("Sumar: queda en 15"),
+ * no "Sí" y "No": el que lee "Sí" a las siete de la tarde no sabe a qué.
+ * Devuelve el valor elegido, o null si la cerraron.
+ */
+export function preguntar(texto, opciones) {
+  return new Promise((resolver) => {
+    const tapa = hoja(`
+      <h2>Un momento</h2>
+      <p class="bajada">${esc(texto)}</p>
+      ${opciones.map((o, i) => `<button class="boton ${i ? 'callado ' : ''}ancho" data-vale="${esc(o.valor)}" style="margin-top:10px">${esc(o.texto)}</button>`).join('')}
+      <button class="boton callado ancho" data-vale="" style="margin-top:18px">Dejarlo como está</button>`);
+    const cerrar = (v) => { tapa.remove(); resolver(v || null); };
+    tapa.querySelectorAll('[data-vale]').forEach((b) => { b.onclick = () => cerrar(b.dataset.vale); });
+    tapa.onclick = (e) => { if (e.target === tapa) cerrar(null); };
+  });
+}
+
 /** Nada cargado todavía: se dice, no se muestra una lista en blanco. */
 export const vacio = (texto) => `<div class="aviso">${esc(texto)}</div>`;
 

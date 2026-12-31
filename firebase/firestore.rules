@@ -367,8 +367,22 @@ service cloud.firestore {
         // inventarios. Y su pantalla no le muestra una posición: le muestra el
         // disponible, que es lo único que puede prometer.
         allow read: if soyDelDeposito(empresa) || soyVendedor(empresa);
+        // LO RESERVADO NO SE LLEVA EL QUE PASE, Y ESO LO FRENA LA BASE.
+        //
+        // Una posición no puede quedar con menos mercadería que la que tiene
+        // comprometida para un pedido: si alguien mueve a otro lado el pallet
+        // que un Bro ya salió a buscar, el pedido apunta a un lugar vacío y el
+        // cliente se entera cuando llega el camión. La pantalla avisa, pero el
+        // que frena es este renglón: sin él, alcanza con el celular sin señal
+        // de otro para dejar la reserva colgada.
+        //
+        // El picking sí se lleva lo reservado, y pasa igual: saca la
+        // mercadería y suelta la reserva en la misma escritura, así que los
+        // dos números bajan juntos. Para mover lo comprometido hay que soltar
+        // la reserva antes, que es exactamente lo que se quiere obligar.
         allow write: if soyDelDeposito(empresa)
-          && sePuedeTocar(empresa, request.resource.data.ubicacion);
+          && sePuedeTocar(empresa, request.resource.data.ubicacion)
+          && request.resource.data.get('cantidad', 0) >= request.resource.data.get('reservado', 0);
       }
 
       // Lo que está congelado por un inventario. Lo escribe el admin, y el

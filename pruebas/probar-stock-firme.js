@@ -307,7 +307,8 @@ try {
   const quedo = (await listar('existencias')).find((e) => e.id === `01-01-A-01__SIN-PALLET__CER-473__${L('FECHA')}`);
   afirmar(!!quedo?.vencimiento,
     'preparar una parte le borró el vencimiento a lo que quedó: ese lote se va al final de la fila del FEFO y se vende primero el que vence después');
-  const enElMuelle = (await listar('existencias')).find((e) => e.id === `MUELLE 1__SIN-PALLET__CER-473__${L('FECHA')}`);
+  // En la zona de salida la unidad de manejo es el pedido: la estiba lleva su número.
+  const enElMuelle = (await listar('existencias')).find((e) => e.id === `MUELLE 1__PE-0001__CER-473__${L('FECHA')}`);
   afirmar(!!enElMuelle?.vencimiento, 'lo que se preparó llegó a la zona de salida sin fecha de vencimiento');
 
   // Y el estado: una existencia bloqueada a mano no puede destrabarse sola

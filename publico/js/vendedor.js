@@ -21,7 +21,8 @@ import {
   ESTADOS, listarPedidos, traerPedido, lineasDelPedido, crearPedido, ponerLinea, sacarLinea,
   confirmarPedido, cancelarPedido, quienPuedeEditar, disponiblePorProducto
 } from './pedidos.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, preguntar } from './ui.js';
+import { exigirCantidad } from './numeros.js';
 
 const pantalla = document.getElementById('pantalla');
 const $ = (sel) => pantalla.querySelector(sel);
@@ -247,11 +248,39 @@ function agregarLinea(id, refrescar) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
-      await ponerLinea(id, { sku: sku.value.trim(), cantidadPedida: Number(tapa.querySelector('#cantidad').value) });
+      const puesto = await ponerLineaPreguntando(id, {
+        sku: sku.value.trim(),
+        cantidadPedida: exigirCantidad(tapa.querySelector('#cantidad').value, 'UN')
+      });
+      if (!puesto) { b.disabled = false; return; }
       tapa.remove();
       await refrescar();
     } catch (e) { avisar(tapa.querySelector('#dicho2'), e.message, 'malo'); b.disabled = false; }
   };
+}
+
+/**
+ * SI EL PRODUCTO YA ESTÁ EN EL PEDIDO, SE PREGUNTA.
+ *
+ * Agregarlo dos veces reemplazaba la cantidad en silencio: el que escribió 5
+ * creyendo que pedía 15 se entera cuando llega el camión. El motor se niega a
+ * decidir solo y acá se pregunta, con los dos números a la vista.
+ */
+async function ponerLineaPreguntando(id, datos, dicho) {
+  try {
+    await ponerLinea(id, datos);
+    return true;
+  } catch (e) {
+    if (!e.yaEstaba) throw e;
+    const suma = e.yaEstaba + datos.cantidadPedida;
+    const elige = await preguntar(e.message, [
+      { texto: `Sumar: queda en ${suma}`, valor: 'sumar' },
+      { texto: `Dejarlo en ${datos.cantidadPedida}`, valor: 'reemplazar' }
+    ]);
+    if (!elige) return false;
+    await ponerLinea(id, { ...datos, como: elige });
+    return true;
+  }
 }
 
 function nuevoPedido() {
@@ -292,7 +321,11 @@ function nuevoPedido() {
         clienteId: cliente.value,
         direccionEntrega: tapa.querySelector('#direccion').value,
         referencia: tapa.querySelector('#referencia').value,
-        fechaEntrega: f ? new Date(f) : null,
+        // EL DÍA SE GUARDA COMO DÍA. `new Date('2026-12-31')` es medianoche en
+        // hora universal, que acá son las nueve de la noche del 30: el pedido
+        // se mostraba un día antes del que se había pedido. Una fecha de
+        // entrega no es un instante, es un día del almanaque.
+        fechaEntrega: f || null,
         observacion: tapa.querySelector('#observacion').value
       });
       tapa.remove();

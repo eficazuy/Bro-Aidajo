@@ -253,7 +253,13 @@ export async function hayDondeSacar({ ubicacion, palletId, sku, loteId, cantidad
   // firmado por él, y el libro es el que manda. Cuando sí se pudo mirar, se
   // frena de entrada.
   const miro = d.exists() || !d.metadata?.fromCache;
-  return { alcanza: tiene >= cantidad, tiene, miro };
+  // LO RESERVADO NO ES DE QUIEN PASE. Está comprometido para un pedido que
+  // alguien ya salió a preparar: moverlo de lugar deja al pedido apuntando a
+  // una posición vacía. Se puede mover lo libre, no lo reservado. El picking
+  // es la excepción y por eso no pregunta por acá: justamente va a buscar lo
+  // que está reservado.
+  const reservado = d.exists() ? (d.data().reservado || 0) : 0;
+  return { alcanza: tiene >= cantidad, tiene, miro, reservado, libre: Math.max(0, tiene - reservado) };
 }
 
 /**

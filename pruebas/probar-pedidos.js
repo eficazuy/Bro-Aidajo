@@ -473,8 +473,13 @@ try {
   afirmar(enLa03?.cantidad === 0, `de la 03 salieron 120 y quedó ${enLa03?.cantidad}`);
   afirmar((enLa03?.reservado || 0) === 0,
     `sacar lo reservado y soltar la reserva es un solo acto, y quedó reservado ${enLa03?.reservado}`);
-  const enElMuelle = hayDespues.find((e) => e.ubicacion === 'MUELLE 1' && e.sku === 'CER-473');
-  afirmar(enElMuelle?.cantidad === 650, `lo preparado tiene que quedar en el muelle: hay ${enElMuelle?.cantidad}`);
+  // En la zona de salida lo preparado va en la estiba del pedido, separado de
+  // las 500 que ya estaban ahí para otro: por eso son dos documentos.
+  const enElMuelle = hayDespues.filter((e) => e.ubicacion === 'MUELLE 1' && e.sku === 'CER-473');
+  const totalMuelle = enElMuelle.reduce((t, e) => t + (e.cantidad || 0), 0);
+  afirmar(totalMuelle === 650, `lo preparado tiene que quedar en el muelle: hay ${totalMuelle}`);
+  afirmar(enElMuelle.some((e) => e.palletId === pedido && e.cantidad === 150),
+    `lo preparado tiene que quedar en la estiba del pedido, no mezclado: ${enElMuelle.map((e) => `${e.palletId}=${e.cantidad}`).join(', ')}`);
   afirmar((await listar('movimientos')).length === movimientosAntes + 3,
     'preparar tiene que dejar un movimiento por cada cosa que se sacó');
 
@@ -519,8 +524,10 @@ try {
   const despachado = await hastaQue(async () => (await leerDoc(`empresas/empresa/pedidos/${pedido}`))?.estado === 'despachado', 60);
   afirmar(despachado, 'el pedido no quedó despachado');
   const salio = await hastaQue(async () => {
-    const e = (await listar('existencias')).find((x) => x.ubicacion === 'MUELLE 1' && x.sku === 'CER-473');
-    return (e?.cantidad ?? -1) === 500;
+    const t = (await listar('existencias'))
+      .filter((x) => x.ubicacion === 'MUELLE 1' && x.sku === 'CER-473')
+      .reduce((a, x) => a + (x.cantidad || 0), 0);
+    return t === 500;
   }, 60);
   afirmar(salio, 'lo despachado tiene que salir del muelle: la mercadería se fue del depósito');
   afirmar((await listar('movimientos')).length > antesDeDespachar,
