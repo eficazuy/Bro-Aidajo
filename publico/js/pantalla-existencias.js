@@ -6,8 +6,8 @@ import {
   porProducto, existencias, registrarMovimiento, sacarDeAhi, enNegativo,
   MOTIVOS_DE_AJUSTE, SIN_LOTE, loteDe
 } from './stock.js';
-import { campoConLista, soloElValor } from './elegir.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { campoConLista, exigir, loQueEligio } from './elegir.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 
 let productos = [];
 let ubicaciones = [];
@@ -25,7 +25,7 @@ export async function pintarExistencias(donde) {
         </p>
       </div>
       <div class="acciones">
-        <button id="cargar" class="boton">Cargar mercadería</button>
+        <button id="cargar" class="boton" disabled>Cargar mercadería</button>
       </div>
     </div>
     <div id="alarma"></div>
@@ -36,9 +36,11 @@ export async function pintarExistencias(donde) {
   donde.querySelector('#cargar').onclick = () => cargarMercaderia(donde);
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
 
+  const yaCargo = mientrasCarga(donde);
   [productos, ubicaciones, lineas, negativas] = await Promise.all([
     listarProductos(), listarUbicaciones(), porProducto(), enNegativo()
   ]);
+  yaCargo();
   dibujar(donde, '');
 }
 
@@ -126,7 +128,7 @@ function cargarMercaderia(donde) {
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
 
   const v = (id) => tapa.querySelector(`#${id}`)?.value?.trim() ?? '';
-  const productoElegido = () => productos.find((p) => p.sku === soloElValor(v('sku')));
+  const productoElegido = () => productos.find((p) => p.sku === loQueEligio(tapa.querySelector('#sku')).valor);
 
   // Las presentaciones son las de ESE producto: si se cargan cajas, la
   // plataforma guarda las unidades que la caja trae, no las cajas.
@@ -161,7 +163,7 @@ function cargarMercaderia(donde) {
     try {
       const p = productoElegido();
       if (!p) throw new Error('Ese producto no está en el maestro. Cargalo primero, así todo lo que se mueva queda con su nombre.');
-      const ubicacion = soloElValor(v('ubicacion'));
+      const ubicacion = exigir(tapa.querySelector('#ubicacion'), 'la posición');
       if (!ubicaciones.some((u) => u.codigo === ubicacion)) {
         throw new Error(`La posición ${ubicacion || '(vacía)'} no existe. Una posición no se inventa acá: se carga en el maestro.`);
       }
@@ -226,7 +228,7 @@ function mover(e, donde) {
     b.disabled = true;
     try {
       const cantidad = Number(v('cantidad'));
-      const ubicacion = soloElValor(v('ubicacion'));
+      const ubicacion = exigir(tapa.querySelector('#ubicacion'), 'la posición');
       if (!ubicaciones.some((u) => u.codigo === ubicacion)) throw new Error(`La posición ${ubicacion || '(vacía)'} no existe.`);
       await sacarDeAhi({ ...e, cantidad });
       registrarMovimiento({

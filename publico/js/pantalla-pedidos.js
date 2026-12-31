@@ -14,7 +14,7 @@ import {
 } from './pedidos.js';
 import { listarMiembros } from './equipo.js';
 import { quienSoy } from './sesion.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 
 let pedidos = [];
 let clientes = [];
@@ -50,11 +50,13 @@ export async function pintarPedidos(donde, quienSoyYo) {
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
   donde.querySelector('#nuevo').onclick = () => nuevoPedido(donde);
 
+  const yaCargo = mientrasCarga(donde);
   [pedidos, clientes, productos, bros, disponible] = await Promise.all([
     listarPedidos(), listarClientes(), listarProductos(), listarMiembros(), disponiblePorProducto()
   ]);
   bros = bros.filter((m) => m.rol === 'bro' && m.activo !== false);
   donde.querySelector('#nuevo').disabled = false;
+  yaCargo();
   dibujar(donde, '');
 }
 

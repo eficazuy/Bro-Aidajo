@@ -1,9 +1,13 @@
 // El maestro de ubicaciones.
 
-import { listarUbicaciones, guardarUbicacion, hayLugar, TIPOS_DE_LUGAR } from './maestros.js';
+import {
+  listarUbicaciones, guardarUbicacion, hayLugar, TIPOS_DE_LUGAR,
+  componerCodigo, nombresDelRango, crearUbicacionesEnRango,
+  queHayEn, borrarUbicacion, renombrarUbicacion
+} from './maestros.js';
 import { modeloDeUbicaciones, mirarPlanilla, importarUbicaciones, exportarUbicaciones } from './importar.js';
 import { bajarCSV } from './planilla.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 import { dibujar as dibujarQR } from './qr.js';
 import { direccionDeUbicacion } from './buscar.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
@@ -21,9 +25,10 @@ export async function pintarUbicaciones(donde) {
         </p>
       </div>
       <div class="acciones">
-        <button id="nueva" class="boton">Nueva posición</button>
-        <button id="importar" class="boton callado">Subir planilla</button>
-        <button id="bajar" class="boton callado">Bajar planilla</button>
+        <button id="rango" class="boton" disabled>Crear un rack entero</button>
+        <button id="nueva" class="boton callado" disabled>Una sola</button>
+        <button id="importar" class="boton callado" disabled>Subir planilla</button>
+        <button id="bajar" class="boton callado" disabled>Bajar planilla</button>
       </div>
     </div>
     <div id="resumen" class="tarjetas" style="margin:24px 0 22px"></div>
@@ -31,6 +36,7 @@ export async function pintarUbicaciones(donde) {
     <div id="lista" class="lista"></div>`;
 
   donde.querySelector('#nueva').onclick = () => editar(null, donde);
+  donde.querySelector('#rango').onclick = () => porRango(donde);
   donde.querySelector('#bajar').onclick = async () => bajarCSV('posiciones.csv', await exportarUbicaciones());
   donde.querySelector('#importar').onclick = () => pantallaDeImportar({
     cual: 'ubicaciones',
@@ -42,7 +48,9 @@ export async function pintarUbicaciones(donde) {
   });
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
 
+  const yaCargo = mientrasCarga(donde);
   todas = await listarUbicaciones();
+  yaCargo();
   dibujar(donde, '');
 }
 
@@ -96,7 +104,13 @@ function editar(u, donde) {
   const tapa = hoja(`
     <h2>${esAlta ? 'Nueva posición' : esc(u.codigo)}</h2>
     <p class="bajada">Si decís que ese lugar existe, existe. Lo único que no entra es un nombre de más de 24 caracteres, porque no entra en una etiqueta.</p>
-    ${esAlta ? `<label class="campo"><span>Nombre</span><input id="codigo" placeholder="03-12-B-02 o MUELLE 1" maxlength="24"></label>` : ''}
+    <label class="interruptor" style="margin-bottom:14px">
+      <input type="checkbox" id="libre" ${esAlta ? '' : (u.pasillo ? '' : 'checked')}>
+      <span>Nombre libre: es un muelle, una cámara, un lugar con nombre propio</span>
+    </label>
+    <label class="campo" id="campo-libre" hidden><span>Nombre</span>
+      <input id="codigo" placeholder="MUELLE 1" maxlength="24" value="${esAlta ? '' : esc(u.codigo)}">
+    </label>
     <div class="dos">
       <label class="campo"><span>Zona</span><input id="zona" value="${esc(u?.zona || '')}" placeholder="Almacén"></label>
       <label class="campo"><span>Clase de lugar</span>
@@ -108,9 +122,10 @@ function editar(u, donde) {
       <label class="campo"><span>Módulo o bahía</span><input id="modulo" value="${esc(u?.modulo || '')}"></label>
     </div>
     <div class="dos">
-      <label class="campo"><span>Nivel</span><input id="nivel" value="${u?.nivel ?? ''}" inputmode="numeric" placeholder="0 es el piso"></label>
+      <label class="campo"><span>Nivel</span><input id="nivel" value="${esc(u?.nivelTexto ?? (u?.nivel ?? ''))}" placeholder="0 es el piso, o A"></label>
       <label class="campo"><span>Hueco</span><input id="hueco" value="${esc(u?.hueco || '')}"></label>
     </div>
+    <div id="preview" class="aviso" style="margin:-4px 0 16px"></div>
     <div class="dos">
       <label class="campo"><span>Pallets que entran</span><input id="capacidad" value="${u?.capacidadPallets ?? 1}" inputmode="numeric"></label>
       <label class="campo"><span>Orden de recorrido</span><input id="secuencia" value="${u?.secuenciaPicking ?? ''}" inputmode="numeric"></label>
@@ -121,8 +136,59 @@ function editar(u, donde) {
     <label class="interruptor"><input type="checkbox" id="bloqueada" ${u?.estado === 'bloqueada' ? 'checked' : ''}><span>Bloqueada: no recibe mercadería</span></label>
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Guardar posición</button>
-    ${esAlta ? '' : '<button id="etiqueta" class="boton callado ancho" style="margin-top:10px">Ver la etiqueta</button>'}
+    ${esAlta ? '' : `
+      <button id="etiqueta" class="boton callado ancho" style="margin-top:10px">Ver la etiqueta</button>
+      <button id="borrar" class="boton callado ancho peligro" style="margin-top:10px">Borrar la posición</button>`}
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  // EL NOMBRE SE ARMA SOLO y se ve mientras se escribe, para que nadie tenga
+  // que adivinar si va a quedar 3-12-B-2 o 03-12-B-02.
+  const libre = tapa.querySelector('#libre');
+  const campoLibre = tapa.querySelector('#campo-libre');
+  const preview = tapa.querySelector('#preview');
+  const partes = () => ({
+    pasillo: tapa.querySelector('#pasillo').value,
+    modulo: tapa.querySelector('#modulo').value,
+    nivel: tapa.querySelector('#nivel').value,
+    hueco: tapa.querySelector('#hueco').value
+  });
+  const nombreQueQueda = () => (libre.checked
+    ? tapa.querySelector('#codigo').value.trim().toUpperCase()
+    : componerCodigo(partes()));
+  const refrescarNombre = () => {
+    campoLibre.hidden = !libre.checked;
+    const n = nombreQueQueda();
+    preview.hidden = libre.checked;
+    preview.innerHTML = n
+      ? `Se va a llamar <strong>${esc(n)}</strong>${!esAlta && n !== u.codigo ? ` (ahora se llama ${esc(u.codigo)})` : ''}`
+      : 'Llená al menos el pasillo, o marcá nombre libre.';
+  };
+  ['#pasillo', '#modulo', '#nivel', '#hueco', '#codigo'].forEach((sel) => {
+    tapa.querySelector(sel).oninput = refrescarNombre;
+  });
+  libre.onchange = refrescarNombre;
+  refrescarNombre();
+
+  tapa.querySelector('#borrar')?.addEventListener('click', async () => {
+    const dicho = tapa.querySelector('#dicho');
+    const { conMercaderia, conPallets } = await queHayEn(u.codigo);
+    if (conMercaderia || conPallets) {
+      avisar(dicho, conMercaderia
+        ? `${u.codigo} tiene mercadería adentro. Sacala o movela primero: borrar la posición no haría desaparecer el stock, lo dejaría escondido.`
+        : `${u.codigo} tiene un pallet parado ahí. Movelo o desarmalo primero.`, 'malo');
+      return;
+    }
+    // Se pregunta una sola vez y se dice qué pasa con lo que ya ocurrió ahí.
+    avisar(dicho, `Se borra ${u.codigo}. Lo que pasó ahí queda en el libro, porque el libro guarda el nombre y no el documento.`, '');
+    dicho.innerHTML += '<div style="margin-top:12px"><button id="va" class="boton">Borrarla</button></div>';
+    dicho.querySelector('#va').onclick = async () => {
+      try {
+        await borrarUbicacion(u.codigo);
+        tapa.remove();
+        pintarUbicaciones(donde);
+      } catch (e) { avisar(dicho, e.message, 'malo'); }
+    };
+  });
 
   tapa.querySelector('#etiqueta')?.addEventListener('click', () => verEtiqueta(u));
 
@@ -132,12 +198,18 @@ function editar(u, donde) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
+      const nombre = nombreQueQueda();
+      if (!nombre) throw new Error('Llená al menos el pasillo, o marcá nombre libre y escribí el nombre.');
+      // Renombrar es crear la nueva y borrar la vieja, y sólo se puede con la
+      // posición vacía: se hace primero y si falla no se tocó nada más.
+      if (!esAlta && nombre !== u.codigo) await renombrarUbicacion(u.codigo, nombre);
       await guardarUbicacion({
-        codigo: esAlta ? v('codigo') : u.codigo,
+        codigo: nombre,
         zona: v('zona'),
         pasillo: v('pasillo'),
         modulo: v('modulo'),
-        nivel: v('nivel') === '' ? null : Math.trunc(Number(v('nivel'))),
+        nivel: /^\d+$/.test(v('nivel')) ? Number(v('nivel')) : null,
+        nivelTexto: v('nivel') || null,
         hueco: v('hueco'),
         tipo: tapa.querySelector('#tipo').value,
         capacidadPallets: Math.trunc(Number(v('capacidad') || 1)),
@@ -149,6 +221,106 @@ function editar(u, donde) {
     } catch (e) {
       avisar(tapa.querySelector('#dicho'), e.message, 'malo');
       b.disabled = false;
+    }
+  };
+}
+
+// --------------------------------------------------------- un rack de una vez
+/**
+ * NADIE CARGA UN RACK DE 240 HUECOS DE A UNO.
+ *
+ * Un rack es un producto cartesiano: pasillos por módulos por niveles por
+ * huecos. Dicho en seis campos sale en diez segundos, y es la diferencia
+ * entre que el encargado cargue el depósito entero el primer día o que
+ * abandone en el hueco veinte.
+ *
+ * Antes de escribir nada muestra cuántas son y cómo se van a llamar las tres
+ * primeras y la última, porque un alta de doscientas posiciones mal armada se
+ * descubre tarde y se limpia a mano.
+ */
+function porRango(donde) {
+  const tapa = hoja(`
+    <h2>Crear un rack entero</h2>
+    <p class="bajada">
+      Decí de dónde a dónde va cada cosa y las creo todas. Lo que ya exista no se pisa.
+      Un rango puede ser de números (1 a 10) o de letras sueltas (A a F).
+    </p>
+    <div class="dos">
+      <label class="campo"><span>Zona</span><input id="zona" placeholder="Almacén"></label>
+      <label class="campo"><span>Clase de lugar</span>
+        <select id="tipo">${TIPOS_DE_LUGAR.map((t) => `<option ${t === 'rack' ? 'selected' : ''}>${t}</option>`).join('')}</select>
+      </label>
+    </div>
+    ${[['pasillos', 'Pasillos', '1', '10'], ['modulos', 'Módulos o bahías', '1', '12'],
+       ['niveles', 'Niveles', 'A', 'D'], ['huecos', 'Huecos por nivel', '1', '2']]
+      .map(([id, rotulo, a, b]) => `
+        <div class="dos">
+          <label class="campo"><span>${rotulo}: desde</span><input id="${id}-desde" placeholder="${a}"></label>
+          <label class="campo"><span>hasta</span><input id="${id}-hasta" placeholder="${b}"></label>
+        </div>`).join('')}
+    <div class="dos">
+      <label class="campo"><span>Pallets por hueco</span><input id="capacidad" value="1" inputmode="numeric"></label>
+      <label class="campo"><span>Orden de recorrido desde</span><input id="secuencia" placeholder="10" inputmode="numeric"></label>
+    </div>
+    <p class="al-margen" style="margin:-6px 0 16px">
+      El orden de recorrido se numera en el orden en que se crean, que es caminando el depósito:
+      pasillo por pasillo y módulo por módulo. Después se corrige a mano el que haga falta.
+    </p>
+    <div id="cuenta" class="aviso" style="margin:14px 0"></div>
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="guardar" class="boton ancho">Crearlas</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  const v = (id) => tapa.querySelector(`#${id}`).value.trim();
+  const rango = () => ({
+    zona: v('zona'),
+    tipo: tapa.querySelector('#tipo').value,
+    pasillos: { desde: v('pasillos-desde'), hasta: v('pasillos-hasta') },
+    modulos: { desde: v('modulos-desde'), hasta: v('modulos-hasta') },
+    niveles: { desde: v('niveles-desde'), hasta: v('niveles-hasta') },
+    huecos: { desde: v('huecos-desde'), hasta: v('huecos-hasta') },
+    capacidadPallets: Math.trunc(Number(v('capacidad') || 1)),
+    secuenciaDesde: v('secuencia') === '' ? null : Number(v('secuencia'))
+  });
+
+  const contar = () => {
+    const cuenta = tapa.querySelector('#cuenta');
+    try {
+      const n = nombresDelRango(rango());
+      if (!n.length) { cuenta.textContent = 'Todavía no alcanza: llená al menos el pasillo.'; return; }
+      const muestra = n.length <= 4
+        ? n.map((x) => x.codigo).join(', ')
+        : `${n.slice(0, 3).map((x) => x.codigo).join(', ')} … ${n[n.length - 1].codigo}`;
+      cuenta.innerHTML = `Son <strong>${numero(n.length)}</strong> posiciones: ${esc(muestra)}`;
+    } catch (e) {
+      cuenta.textContent = e.message;
+    }
+  };
+  tapa.querySelectorAll('input, select').forEach((x) => { x.oninput = contar; x.onchange = contar; });
+  contar();
+
+  tapa.querySelector('#cerrar').onclick = () => tapa.remove();
+  tapa.querySelector('#guardar').onclick = async () => {
+    const b = tapa.querySelector('#guardar');
+    b.disabled = true;
+    b.textContent = 'Creándolas…';
+    try {
+      const r = await crearUbicacionesEnRango(rango());
+      tapa.remove();
+      await pintarUbicaciones(donde);
+      // El resultado se dice en la pantalla que quedó, no en un cartel del
+      // navegador que hay que ir a cerrar.
+      const banda = document.createElement('div');
+      banda.className = 'aviso';
+      banda.style.margin = '0 0 18px';
+      banda.textContent = r.creadas
+        ? `Listo: ${r.creadas} posiciones nuevas${r.salteadas ? `, y ${r.salteadas} que ya existían y quedaron como estaban` : ''}.`
+        : 'Ya existían todas: no se tocó ninguna.';
+      donde.querySelector('#lista').before(banda);
+    } catch (e) {
+      avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+      b.disabled = false;
+      b.textContent = 'Crearlas';
     }
   };
 }

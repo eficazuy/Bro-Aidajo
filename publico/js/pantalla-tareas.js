@@ -9,7 +9,7 @@ import { listarProductos, listarUbicaciones } from './maestros.js';
 import {
   TIPOS_DE_TAREA, ESTADOS, mandarTarea, listarTareas, cancelarTarea
 } from './tareas.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 
 let tareas = [];
 let miembros = [];
@@ -43,10 +43,12 @@ export async function pintarTareas(donde) {
   donde.querySelector('#mandar').onclick = () => nuevaTarea(donde);
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
 
+  const yaCargo = mientrasCarga(donde);
   [tareas, miembros, productos, ubicaciones] = await Promise.all([
     listarTareas(), listarMiembros(), listarProductos(), listarUbicaciones()
   ]);
   donde.querySelector('#mandar').disabled = false;
+  yaCargo();
   dibujar(donde, '');
 }
 

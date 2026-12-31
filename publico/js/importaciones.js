@@ -14,7 +14,7 @@
 
 import {
   db, EMPRESA, MODULOS,
-  doc, getDoc, setDoc, updateDoc, collection, getDocs, query, where, orderBy,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy,
   serverTimestamp, writeLote
 } from './nube.js';
 import { quienSoy } from './sesion.js';
@@ -104,6 +104,63 @@ export async function anotarLineas(id, filas) {
   lote.update(cual(id), { lineas: n, tocado: serverTimestamp() });
   await lote.commit();
   return n;
+}
+
+/**
+ * UNA LÍNEA A MANO.
+ *
+ * La planilla sirve para el contenedor de ochenta líneas, pero el remito de
+ * tres renglones que trae la camioneta del proveedor local no tiene planilla:
+ * tiene un papel. Obligar a armar un CSV para anotar tres productos es
+ * mandarlo a Excel, y el que va a Excel no vuelve.
+ *
+ * Es la misma función que usa la planilla, con una fila sola.
+ */
+export async function agregarLinea(id, fila) {
+  if (!fila.sku) throw new Error('¿Qué producto es?');
+  if (!(Number(fila.cantidadEsperada) > 0)) throw new Error('¿Cuántos dice el remito que vienen?');
+  const c = await traerCarga(id);
+  if (c.estado === 'ingresada') throw new Error('Esta carga ya entró al stock: no se le agregan líneas.');
+  const lineaId = `${fila.sku}__${fila.loteEsperado || 'SIN-LOTE'}`.replace(/\//g, '-');
+  const ya = await getDoc(doc(lineasDe(id), lineaId));
+  if (ya.exists() && ya.data().cerrada) {
+    throw new Error('Esa línea ya está contada y cerrada. Corregila desde la línea, no agregándola de nuevo.');
+  }
+  await anotarLineas(id, [fila]);
+  return lineaId;
+}
+
+/**
+ * Borrar una línea mal anotada. Lo que el proveedor dijo que mandaba lo
+ * escribe el admin, así que también es el que lo corrige; una línea ya contada
+ * no se borra, porque borrarla sería tapar una diferencia que alguien firmó.
+ */
+export async function borrarLinea(id, lineaId) {
+  const d = await getDoc(doc(lineasDe(id), lineaId));
+  if (!d.exists()) return;
+  if (d.data().cantidadContada !== null && d.data().cantidadContada !== undefined) {
+    throw new Error('Esa línea ya se contó. Borrarla taparía una diferencia firmada: corregí la cantidad contada o cerrá el control con la diferencia.');
+  }
+  await deleteDoc(doc(lineasDe(id), lineaId));
+  const quedan = await getDocs(lineasDe(id));
+  await updateDoc(cual(id), { lineas: quedan.size, tocado: serverTimestamp() });
+}
+
+/**
+ * Borrar una carga entera. Es para la que se anunció mal o nunca llegó.
+ * La que ya entró al stock no se borra: hay movimientos firmados que la
+ * nombran, y el libro no se edita.
+ */
+export async function borrarCarga(id) {
+  const c = await traerCarga(id);
+  if (c.estado === 'ingresada') {
+    throw new Error('Esta carga ya entró al stock. No se borra: la mercadería está adentro y el libro la nombra.');
+  }
+  const ls = await getDocs(lineasDe(id));
+  const lote = writeLote(db);
+  ls.docs.forEach((d) => lote.delete(d.ref));
+  lote.delete(cual(id));
+  await lote.commit();
 }
 
 // ------------------------------------------------------------------ controlar

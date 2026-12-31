@@ -92,3 +92,34 @@ como Bro del depósito. Todo el sentido del QR es que el código lo tenga sólo 
 
 La lección, que vale para lo que venga: **una prueba que sólo usa la aplicación mide lo que la
 aplicación hace, no lo que la base permite.** Son dos preguntas distintas y hacen falta las dos.
+
+## El que toca enseguida
+
+Una pantalla se dibuja primero y pide sus listas después, que es lo correcto:
+así se ve algo al instante. Pero entre una cosa y la otra hay un segundo en que
+los botones están y los datos no, y el que toca ahí abre una ventana con las
+listas vacías: ningún producto se encuentra, ninguna posición existe, y la
+plataforma parece rota. **Los botones de acción nacen apagados en el HTML y se
+encienden cuando llegan los datos.** Nacen apagados y no se apagan después,
+porque apagarlos después deja justo el instante que se quería evitar.
+
+Ninguna prueba lo había agarrado nunca, y el motivo vale: **una prueba espera.**
+Para verlo hay que frenar la base a propósito, y eso es lo que hace ahora
+`probar-gestion.js`.
+
+## Cada pantalla, en su propio lienzo
+
+Una acción que termina tarde vuelve a dibujar su pantalla cuando la base le
+contesta. Si para entonces la persona se fue a otra, la vieja se dibuja encima
+de la nueva: quedás en Cargas mirando Pallets, con botones que no responden
+porque son de otra pantalla. Cada visita se dibuja en un `div` nuevo, así la
+que llega tarde escribe en algo que ya no está en la página.
+
+## Probar lo que falta, no sólo lo que hay
+
+Todos los bancos probaban cargar datos y ninguno probaba corregirlos. Por eso
+nadie había notado que no se podía borrar una posición, ni cambiarle el nombre,
+ni anotar a mano una línea de un remito. **Un camino feliz probado diez veces
+no prueba el camino de arreglar un error**, que es el que la gente recorre todos
+los días.
+

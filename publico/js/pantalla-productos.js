@@ -4,7 +4,7 @@ import { MODULOS } from './nube.js';
 import { listarProductos, guardarProducto, darDeBajaProducto, UNIDADES_BASE } from './maestros.js';
 import { modeloDeProductos, mirarPlanilla, importarProductos, exportarProductos } from './importar.js';
 import { bajarCSV } from './planilla.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
 
 let todos = [];
@@ -17,9 +17,9 @@ export async function pintarProductos(donde) {
         <p class="bajada">El SKU es la llave y no se cambia nunca: todos los movimientos lo nombran. Uno mal cargado se da de baja y se crea de nuevo.</p>
       </div>
       <div class="acciones">
-        <button id="nuevo" class="boton">Nuevo producto</button>
-        <button id="importar" class="boton callado">Subir planilla</button>
-        <button id="bajar" class="boton callado">Bajar planilla</button>
+        <button id="nuevo" class="boton" disabled>Nuevo producto</button>
+        <button id="importar" class="boton callado" disabled>Subir planilla</button>
+        <button id="bajar" class="boton callado" disabled>Bajar planilla</button>
       </div>
     </div>
     <label class="buscador"><input id="buscar" placeholder="Buscá por SKU, descripción o código de barras"></label>
@@ -37,7 +37,9 @@ export async function pintarProductos(donde) {
   });
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
 
+  const yaCargo = mientrasCarga(donde);
   todos = await listarProductos();
+  yaCargo();
   dibujar(donde, '');
 }
 

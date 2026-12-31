@@ -3,7 +3,7 @@
 import { listarClientes, guardarCliente, darDeBajaCliente, partirDirecciones } from './clientes.js';
 import { modeloDeClientes, mirarPlanilla, importarClientes, exportarClientes } from './importar.js';
 import { bajarCSV } from './planilla.js';
-import { esc, avisar, hoja, vacio, filtrar } from './ui.js';
+import { esc, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 import { pantallaDeImportar } from './pantalla-importar.js';
 
 let todos = [];
@@ -19,9 +19,9 @@ export async function pintarClientes(donde) {
         </p>
       </div>
       <div class="acciones">
-        <button id="nuevo" class="boton">Nuevo cliente</button>
-        <button id="importar" class="boton callado">Subir planilla</button>
-        <button id="bajar" class="boton callado">Bajar planilla</button>
+        <button id="nuevo" class="boton" disabled>Nuevo cliente</button>
+        <button id="importar" class="boton callado" disabled>Subir planilla</button>
+        <button id="bajar" class="boton callado" disabled>Bajar planilla</button>
       </div>
     </div>
     <label class="buscador"><input id="buscar" placeholder="Buscá por nombre, código o RUT"></label>
@@ -39,7 +39,9 @@ export async function pintarClientes(donde) {
   });
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
 
+  const yaCargo = mientrasCarga(donde);
   todos = await listarClientes();
+  yaCargo();
   dibujar(donde, '');
 }
 

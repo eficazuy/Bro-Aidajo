@@ -273,7 +273,11 @@ try {
   await pc.waitForSelector('#lista .aviso, #lista .renglon');
 
   await pc.click('#nueva');
-  await pc.waitForSelector('#codigo');
+  await pc.waitForSelector('#libre');
+  // Una cámara no tiene pasillo ni nivel: es un lugar con nombre propio, y
+  // para ésos está el interruptor de nombre libre. El nombre de un hueco de
+  // rack, en cambio, lo arma la plataforma con sus pedazos.
+  await pc.check('#libre');
   await pc.fill('#codigo', 'Cámara 1');       // con acento, espacio y minúsculas
   await pc.fill('#capacidad', '6');
   await pc.selectOption('#tipo', 'piso');

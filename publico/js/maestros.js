@@ -5,7 +5,7 @@
 
 import {
   camino, db, EMPRESA, MODULOS,
-  doc, getDoc, setDoc, updateDoc, collection, getDocs, query, orderBy,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, collection, getDocs, query, where, orderBy, limit,
   serverTimestamp, writeLote
 } from './nube.js';
 
@@ -204,6 +204,193 @@ export async function guardarUbicacion(u, { esAlta }) {
 
   await setDoc(ref, datos, { merge: !esAlta });
   return datos;
+}
+
+/**
+ * EL NOMBRE SE ARMA CON LOS DATOS, no se escribe a mano.
+ *
+ * En un depósito el nombre de una posición NO es un nombre: es una dirección,
+ * y cada pedazo dice algo (pasillo 3, módulo 12, nivel B, hueco 2). Escribirlo
+ * a mano en un campo libre tiene dos costos que se pagan siempre: el día 40
+ * conviven 03-12-B-02 y 3-12-B-2, que son el mismo hueco con dos nombres; y
+ * nadie puede pedir "todo el pasillo 3" porque el pasillo no es un dato, es un
+ * pedazo de texto adentro de otro.
+ *
+ * Los números se completan a dos cifras. Es lo que hace que la lista salga
+ * ordenada caminando el depósito y no 1, 10, 11, 2.
+ */
+export function componerCodigo({ pasillo, modulo, nivel, hueco } = {}) {
+  const parte = (v) => {
+    const t = String(v ?? '').trim().toUpperCase();
+    if (!t) return null;
+    return /^\d+$/.test(t) ? t.padStart(2, '0') : t;
+  };
+  return [parte(pasillo), parte(modulo), parte(nivel), parte(hueco)].filter(Boolean).join('-');
+}
+
+/**
+ * Un rango de posiciones de una vez.
+ *
+ * Nadie carga un rack de 240 huecos de a uno, y la planilla obliga a salir de
+ * la plataforma para armarla. Un rack es un producto cartesiano: pasillos por
+ * módulos por niveles por huecos, y eso se dice en seis campos.
+ *
+ * El orden de recorrido se numera en el orden en que se generan, que es
+ * caminando: pasillo por pasillo, módulo por módulo. Es un punto de partida
+ * razonable y se corrige a mano después.
+ */
+export function expandirRango(desde, hasta) {
+  const a = String(desde ?? '').trim().toUpperCase();
+  const b = String(hasta ?? '').trim().toUpperCase();
+  if (!a) return [''];
+  // Un solo valor pasa por la misma regla que el nombre: el 1 es el 01, así
+  // el pedazo guardado y el nombre dicen lo mismo.
+  const solo = (t) => (/^\d+$/.test(t) ? t.padStart(2, '0') : t);
+  if (!b || a === b) return [solo(a)];
+  if (/^\d+$/.test(a) && /^\d+$/.test(b)) {
+    const [x, y] = [Number(a), Number(b)];
+    if (y < x) throw new Error(`El rango ${a} a ${b} va para atrás.`);
+    const ancho = Math.max(a.length, b.length, 2);
+    return Array.from({ length: y - x + 1 }, (_, i) => String(x + i).padStart(ancho, '0'));
+  }
+  if (/^[A-Z]$/.test(a) && /^[A-Z]$/.test(b)) {
+    const [x, y] = [a.charCodeAt(0), b.charCodeAt(0)];
+    if (y < x) throw new Error(`El rango ${a} a ${b} va para atrás.`);
+    return Array.from({ length: y - x + 1 }, (_, i) => String.fromCharCode(x + i));
+  }
+  throw new Error(`No entiendo el rango ${a} a ${b}: o son dos números, o son dos letras sueltas.`);
+}
+
+const TOPE_DE_RANGO = 2000;
+
+/** Devuelve los nombres que generaría el rango, sin tocar la base. */
+export function nombresDelRango({ pasillos, modulos, niveles, huecos }) {
+  const codigos = [];
+  for (const p of expandirRango(pasillos?.desde, pasillos?.hasta)) {
+    for (const m of expandirRango(modulos?.desde, modulos?.hasta)) {
+      for (const n of expandirRango(niveles?.desde, niveles?.hasta)) {
+        for (const h of expandirRango(huecos?.desde, huecos?.hasta)) {
+          const codigo = componerCodigo({ pasillo: p, modulo: m, nivel: n, hueco: h });
+          if (codigo) codigos.push({ codigo, pasillo: p || null, modulo: m || null, nivel: n, hueco: h || null });
+          if (codigos.length > TOPE_DE_RANGO) {
+            throw new Error(`Son más de ${TOPE_DE_RANGO} posiciones de una vez. Hacelo por zona o por pasillo.`);
+          }
+        }
+      }
+    }
+  }
+  return codigos;
+}
+
+export async function crearUbicacionesEnRango(rango) {
+  const codigos = nombresDelRango(rango);
+  if (!codigos.length) throw new Error('Ese rango no da ninguna posición: llená al menos el pasillo.');
+  if (!TIPOS_DE_LUGAR.includes(rango.tipo)) throw new Error('Elegí qué clase de lugar es.');
+  const cap = Math.trunc(Number(rango.capacidadPallets || 1));
+  if (!(cap >= 1)) throw new Error('¿Cuántos pallets entran en cada hueco?');
+
+  // Las que ya existen NO se pisan: alguien pudo haberles puesto capacidad,
+  // bloqueo u orden de recorrido a mano, y un alta masiva no es para borrar eso.
+  const ya = new Set((await listarUbicaciones()).map((u) => u.codigo));
+  const nuevas = codigos.filter((c) => !ya.has(c.codigo));
+  if (!nuevas.length) return { creadas: 0, salteadas: codigos.length };
+
+  let secuencia = Number(rango.secuenciaDesde);
+  if (!Number.isFinite(secuencia)) secuencia = null;
+
+  // De a 400, que es menos que el tope de 500 escrituras de un lote.
+  for (let i = 0; i < nuevas.length; i += 400) {
+    const lote = writeLote(db);
+    for (const c of nuevas.slice(i, i + 400)) {
+      const nivel = c.nivel === '' || c.nivel === null ? null
+        : (/^\d+$/.test(String(c.nivel)) ? Number(c.nivel) : null);
+      lote.set(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', c.codigo), {
+        codigo: c.codigo,
+        depositoId: EMPRESA.deposito,
+        zona: String(rango.zona || '').trim() || null,
+        pasillo: c.pasillo,
+        modulo: c.modulo,
+        nivel,
+        // El nivel puede ser una letra (B) y entonces el número no existe,
+        // pero el nombre sí lo dice: por eso se guarda también como texto.
+        nivelTexto: c.nivel === '' ? null : String(c.nivel),
+        hueco: c.hueco,
+        lado: null,
+        tipo: rango.tipo,
+        capacidadPallets: cap,
+        ocupados: 0,
+        estado: 'activa',
+        secuenciaPicking: secuencia === null ? null : secuencia++,
+        pesoMax: null,
+        alturaMax: null,
+        permiteMezclaSku: !!rango.permiteMezclaSku,
+        permiteMezclaLote: !!rango.permiteMezclaLote,
+        creada: serverTimestamp(),
+        tocado: serverTimestamp()
+      });
+    }
+    await lote.commit();
+  }
+  return { creadas: nuevas.length, salteadas: codigos.length - nuevas.length };
+}
+
+/**
+ * Borrar una posición.
+ *
+ * Se borra la que no tiene nada: ni mercadería ni un pallet parado encima. La
+ * que tuvo algo alguna vez se borra igual, porque el libro de movimientos
+ * guarda el nombre como texto y sigue contando la historia aunque el hueco ya
+ * no exista. Lo que NO se borra es un lugar con mercadería adentro: eso sería
+ * hacer desaparecer stock con un botón, y el stock se mueve con movimientos.
+ */
+export async function queHayEn(codigo) {
+  const existe = query(
+    collection(db, 'empresas', EMPRESA.id, 'existencias'),
+    where('ubicacion', '==', codigo), where('cantidad', '>', 0), limit(1)
+  );
+  const pals = query(
+    collection(db, 'empresas', EMPRESA.id, 'pallets'),
+    where('ubicacion', '==', codigo), limit(1)
+  );
+  const [e, p] = await Promise.all([getDocs(existe), getDocs(pals)]);
+  return { conMercaderia: !e.empty, conPallets: !p.empty };
+}
+
+export async function borrarUbicacion(codigo) {
+  const { conMercaderia, conPallets } = await queHayEn(codigo);
+  if (conMercaderia) {
+    throw new Error(`${codigo} tiene mercadería adentro. Sacala o movela primero: borrar la posición no haría desaparecer el stock, lo dejaría escondido.`);
+  }
+  if (conPallets) {
+    throw new Error(`${codigo} tiene un pallet parado ahí. Movelo o desarmalo primero.`);
+  }
+  await deleteDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', codigo));
+}
+
+/**
+ * Cambiarle el nombre a una posición.
+ *
+ * El nombre es el id del documento, así que renombrar es crear la nueva y
+ * borrar la vieja. Por eso sólo se puede con la posición vacía: si tuviera
+ * mercadería habría que mover cada existencia, y mover mercadería se hace con
+ * movimientos firmados y no con un cambio de nombre.
+ */
+export async function renombrarUbicacion(viejo, nuevo) {
+  const codigo = String(nuevo || '').trim().toUpperCase();
+  if (!codigo) throw new Error('Poné el nombre nuevo.');
+  if (codigo === viejo) return codigo;
+  const ya = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', codigo));
+  if (ya.exists()) throw new Error(`Ya hay una posición que se llama ${codigo}.`);
+  const vieja = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', viejo));
+  if (!vieja.exists()) throw new Error(`No existe la posición ${viejo}.`);
+  const { conMercaderia, conPallets } = await queHayEn(viejo);
+  if (conMercaderia || conPallets) {
+    throw new Error(`${viejo} no está vacía, así que no se le puede cambiar el nombre: la etiqueta pegada en el rack dejaría de coincidir con lo que hay adentro. Vaciala primero.`);
+  }
+  const datos = { ...vieja.data(), codigo, tocado: serverTimestamp() };
+  await setDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', codigo), datos);
+  await deleteDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', viejo));
+  return codigo;
 }
 
 export async function listarUbicaciones() {

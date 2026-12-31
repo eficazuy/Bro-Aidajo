@@ -144,9 +144,24 @@ async function ir(id) {
   pantalla.querySelectorAll('[data-ir]').forEach((b) => {
     b.setAttribute('aria-current', String(b.dataset.ir === cual.id));
   });
-  const donde = $('#donde');
-  donde.innerHTML = '<p class="al-margen">Un segundo\u2026</p>';
+  // CADA PANTALLA SE DIBUJA EN SU PROPIO LIENZO.
+  //
+  // Antes todas escribían adentro del mismo <main>. Una acción que termina
+  // tarde -borrar un pallet, guardar algo- vuelve a dibujar su pantalla
+  // cuando el await le contesta, y si para entonces la persona ya se fue a
+  // otra, la vieja se dibuja ENCIMA de la nueva: quedás en Cargas viendo
+  // Pallets, o peor, viendo una pantalla que no responde porque sus botones
+  // son de otra. Con un lienzo nuevo por visita, la que llega tarde escribe
+  // en un div que ya no está en la página y no molesta a nadie.
+  const main = $('#donde');
+  main.innerHTML = '<p class="al-margen">Un segundo\u2026</p>';
+  const donde = document.createElement('div');
   const pintarla = await cual.traer();
+  // Si mientras cargaba el archivo la persona se fue a otra pantalla, ésta ya
+  // no va: dibujarla sería pisar la que eligió después.
+  if (location.hash.replace('#', '') !== cual.id) return;
+  main.innerHTML = '';
+  main.appendChild(donde);
   const soltar = await pintarla(donde);
   if (typeof soltar === 'function') soltarLoAnterior = soltar;
 }

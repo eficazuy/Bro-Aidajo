@@ -8,12 +8,13 @@ import { MODULOS } from './nube.js';
 import { listarProductos, listarUbicaciones } from './maestros.js';
 import { listarMiembros } from './equipo.js';
 import {
-  TIPOS_DE_CARGA, ESTADOS, anunciar, anotarLineas, lineas, lineasParaControlar,
+  TIPOS_DE_CARGA, ESTADOS, anunciar, anotarLineas, agregarLinea, borrarLinea, borrarCarga,
+  lineas, lineasParaControlar,
   contarLinea, cerrarControl, ingresarAlStock, traerCarga, listarCargas, resumir
 } from './importaciones.js';
 import { leerCSV, adivinarColumnas, enFilas, numeroDe, armarCSV, bajarCSV } from './planilla.js';
-import { campoConLista, soloElValor } from './elegir.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { campoConLista, exigir } from './elegir.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 
 let cargas = [];
 let productos = [];
@@ -36,7 +37,7 @@ export async function pintarImportaciones(donde) {
         </p>
       </div>
       <div class="acciones">
-        <button id="anunciar" class="boton">Anunciar una carga</button>
+        <button id="anunciar" class="boton" disabled>Anunciar una carga</button>
       </div>
     </div>
     <div id="resumen" class="tarjetas" style="margin:24px 0 22px"></div>
@@ -46,9 +47,11 @@ export async function pintarImportaciones(donde) {
   donde.querySelector('#anunciar').onclick = () => anunciarCarga(donde);
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
 
+  const yaCargo = mientrasCarga(donde);
   [cargas, productos, ubicaciones, miembros] = await Promise.all([
     listarCargas(), listarProductos(), listarUbicaciones(), listarMiembros()
   ]);
+  yaCargo();
   dibujar(donde, '');
 }
 
@@ -177,6 +180,7 @@ async function verCarga(id, donde) {
           </div>
         </span>
         ${c.estado !== 'ingresada' ? `<button class="boton callado" data-contar="${esc(l.lineaId)}">${l.cerrada ? 'Corregir' : 'Contar'}</button>` : ''}
+        ${c.estado !== 'ingresada' && l.cantidadContada === null ? `<button class="boton callado peligro" data-borrar="${esc(l.lineaId)}" title="Borrar esta línea">×</button>` : ''}
       </div>`;
   };
 
@@ -195,13 +199,15 @@ async function verCarga(id, donde) {
     </div>` : ''}
 
     <div class="lista" style="margin-bottom:20px">
-      ${ls.length ? ls.map(renglon).join('') : vacio('Todavía no tiene líneas. Subí el remito del proveedor como planilla.')}
+      ${ls.length ? ls.map(renglon).join('') : vacio('Todavía no tiene líneas: anotá lo que dice el remito, a mano o subiendo la planilla.')}
     </div>
 
-    ${c.estado !== 'ingresada' ? `<button id="lineas" class="boton callado ancho">Subir las líneas del remito</button>` : ''}
+    ${c.estado !== 'ingresada' ? `<button id="aMano" class="boton ancho">Anotar una línea del remito</button>` : ''}
+    ${c.estado !== 'ingresada' ? `<button id="lineas" class="boton callado ancho" style="margin-top:10px">Subir el remito como planilla</button>` : ''}
     ${ls.length && !cerrada && c.estado !== 'ingresada' ? `<button id="cerrarcontrol" class="boton ancho" style="margin-top:10px">Terminar el control</button>` : ''}
     ${cerrada ? `<button id="ingresar" class="boton ancho" style="margin-top:10px">Ingresarla al stock</button>` : ''}
     ${ls.length ? `<button id="bajar" class="boton callado ancho" style="margin-top:10px">Bajar el control en planilla</button>` : ''}
+    ${c.estado !== 'ingresada' ? `<button id="borrarcarga" class="boton callado ancho peligro" style="margin-top:10px">Borrar esta carga</button>` : ''}
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="cerrarhoja" class="boton callado ancho" style="margin-top:10px">Cerrar</button>`, { ancha: true });
 
@@ -210,6 +216,24 @@ async function verCarga(id, donde) {
 
   tapa.querySelector('#cerrarhoja').onclick = () => tapa.remove();
   tapa.querySelector('#lineas')?.addEventListener('click', () => { tapa.remove(); subirLineas(c, donde); });
+  tapa.querySelector('#aMano')?.addEventListener('click', () => { tapa.remove(); lineaAMano(c, donde); });
+  tapa.querySelectorAll('[data-borrar]').forEach((b) => {
+    b.onclick = async () => {
+      try { await borrarLinea(c.importacionId, b.dataset.borrar); await rehacer(); } catch (e) { fallar(e); }
+    };
+  });
+  tapa.querySelector('#borrarcarga')?.addEventListener('click', async () => {
+    const dicho = tapa.querySelector('#dicho');
+    avisar(dicho, `Se borra la carga de ${c.proveedor} con sus ${ls.length} líneas. No hay stock tocado: todavía no entró.`, '');
+    dicho.innerHTML += '<div style="margin-top:12px"><button id="va" class="boton">Borrarla</button></div>';
+    dicho.querySelector('#va').onclick = async () => {
+      try {
+        await borrarCarga(c.importacionId);
+        tapa.remove();
+        await pintarImportaciones(donde);
+      } catch (e) { fallar(e); }
+    };
+  });
   tapa.querySelectorAll('[data-contar]').forEach((b) => {
     b.onclick = () => { tapa.remove(); contar(c, b.dataset.contar, donde); };
   });
@@ -229,6 +253,68 @@ async function verCarga(id, donde) {
     bajarCSV(`control-${c.proveedor}-${id}.csv`,
       armarCSV(['SKU', 'Descripción', 'Dice el remito', 'Contado', 'Diferencia', 'Quién contó', 'Observación'], filas));
   });
+}
+
+// ------------------------------------------------- una línea del remito a mano
+/**
+ * El remito de tres renglones no tiene planilla: tiene un papel. Esta ventana
+ * hace una cosa sola, anotar un producto de ese papel, y se queda abierta para
+ * el siguiente: en un remito se anotan varios seguidos, y cerrar y volver a
+ * abrir cinco veces es lo que hace que el encargado termine usando Excel.
+ */
+function lineaAMano(c, donde) {
+  const tapa = hoja(`
+    <h2>Anotar lo que dice el remito</h2>
+    <p class="bajada">
+      Esto es lo que el proveedor DIJO que manda, no lo que llegó. Lo que llegó lo cuenta
+      el que recibe, y la diferencia entre los dos es el reclamo.
+    </p>
+    ${campoConLista({ id: 'sku', rotulo: 'Producto', ayuda: 'Escribí el nombre o el código',
+      opciones: productos.filter((x) => x.activo !== false).map((x) => ({ valor: x.sku, dice: x.descripcion })) })}
+    <label class="campo"><span>Cuántos dice el remito</span><input id="cantidad" inputmode="decimal"></label>
+    ${MODULOS.lotes ? `<div class="dos">
+      <label class="campo"><span>Lote</span><input id="lote"></label>
+      <label class="campo"><span>Vencimiento</span><input id="vencimiento" type="date"></label>
+    </div>` : ''}
+    <label class="campo"><span>Cómo lo llama el proveedor</span>
+      <input id="descripcion" placeholder="Opcional: el nombre que figura en su remito">
+    </label>
+    <div id="puestas" class="lista" style="margin:16px 0"></div>
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="guardar" class="boton ancho">Anotarla y seguir</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Listo</button>`, { ancha: true });
+
+  const v = (id) => tapa.querySelector(`#${id}`)?.value?.trim() ?? '';
+  const puestas = [];
+
+  tapa.querySelector('#cerrar').onclick = () => { tapa.remove(); verCarga(c.importacionId, donde); };
+  tapa.querySelector('#guardar').onclick = async () => {
+    const b = tapa.querySelector('#guardar');
+    b.disabled = true;
+    try {
+      const sku = exigir(tapa.querySelector('#sku'), 'el producto');
+      await agregarLinea(c.importacionId, {
+        sku,
+        cantidadEsperada: Number(v('cantidad')),
+        loteEsperado: v('lote') || null,
+        vencimientoEsperado: v('vencimiento') || null,
+        descripcionProveedor: v('descripcion') || null
+      });
+      puestas.unshift(`${sku} · ${numero(Number(v('cantidad')))}`);
+      tapa.querySelector('#puestas').innerHTML = puestas
+        .map((t) => `<div class="renglon"><span class="crece"><span class="nombre">${esc(t)}</span></span></div>`).join('');
+      // El producto y la cantidad se limpian; el resto no, porque en un remito
+      // suele repetirse el lote y el vencimiento de toda la partida.
+      tapa.querySelector('#sku').value = '';
+      tapa.querySelector('#cantidad').value = '';
+      tapa.querySelector('#descripcion').value = '';
+      tapa.querySelector('#sku').focus();
+      tapa.querySelector('#dicho').hidden = true;
+    } catch (e) {
+      avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+    }
+    b.disabled = false;
+  };
 }
 
 // ----------------------------------------------------- las líneas del remito
@@ -377,7 +463,7 @@ function ingresar(c, donde) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
-      await ingresarAlStock(c.importacionId, { ubicacion: soloElValor(tapa.querySelector('#ubicacion').value) });
+      await ingresarAlStock(c.importacionId, { ubicacion: exigir(tapa.querySelector('#ubicacion'), 'a qué posición entra') });
       tapa.remove();
       await pintarImportaciones(donde);
       verCarga(c.importacionId, donde);

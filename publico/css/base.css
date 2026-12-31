@@ -168,6 +168,10 @@ p { margin: 0; }
   border: 1px solid var(--borde);
 }
 .boton.callado:hover { color: var(--tinta); border-color: var(--borde-fuerte); }
+/* Lo que borra se ve distinto de lo que guarda, y queda abajo de todo: un
+   botón de borrar al lado del de guardar se toca sin querer. */
+.boton.peligro { color: var(--malo); }
+.boton.peligro:hover { color: var(--malo); border-color: var(--malo); }
 
 /* ------------------------------------------------------------------ avisos */
 .aviso {

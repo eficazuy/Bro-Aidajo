@@ -13,7 +13,7 @@
 
 import {
   camino, db, EMPRESA,
-  doc, getDoc, setDoc, updateDoc, getDocs, collection, query, where, orderBy,
+  doc, getDoc, setDoc, updateDoc, deleteDoc, getDocs, collection, query, where, orderBy,
   runTransaction, serverTimestamp, increment, writeLote
 } from './nube.js';
 import { quienSoy } from './sesion.js';
@@ -52,7 +52,7 @@ export const codigoDePallet = (n) => `P-${String(n).padStart(4, '0')}`;
  * obliga después a inventar dónde estaba su mercadería.
  */
 export async function armarPallet({ ubicacion, tipoTarima = null, importacionId = null }) {
-  if (!ubicacion) throw new Error('¿Dónde lo estás armando? Un pallet siempre está en algún lado.');
+  if (!ubicacion) throw new Error('¿Dónde queda el pallet? Un pallet siempre está parado en algún lado.');
   const u = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', ubicacion));
   if (!u.exists()) throw new Error(`La posición ${ubicacion} no existe.`);
 
@@ -200,6 +200,37 @@ export async function desarmarPallet({ palletId, hacia }) {
   });
   if (p.ubicacion) await ocupar(p.ubicacion, -1);
   return lineas.length;
+}
+
+/**
+ * BORRAR UN PALLET QUE NUNCA DEBIÓ EXISTIR.
+ *
+ * Es distinto de desarmarlo. Desarmar es un hecho del depósito: la mercadería
+ * bajó a una posición y eso queda en el libro. Borrar es admitir que el pallet
+ * fue un error de tipeo y nunca hubo tal tarima, así que no tiene que ensuciar
+ * la lista para siempre.
+ *
+ * Por eso sólo se borra el que está vacío. Con mercadería encima habría que
+ * hacerla desaparecer, y el stock no desaparece con un botón.
+ *
+ * El número igual no se reusa: el contador sólo sube. Si P-0007 se borra, el
+ * que sigue es el P-0008, porque la etiqueta ya se pudo haber impreso.
+ */
+export async function borrarPallet(palletId) {
+  const p = await traerPallet(palletId);
+  const lineas = await loQueTiene(palletId);
+  if (lineas.length) {
+    throw new Error(`${palletId} tiene mercadería arriba. Bajala o desarmalo: un pallet con carga no se borra, se desarma y queda en el libro.`);
+  }
+  if (p.ubicacion) await ocupar(p.ubicacion, -1);
+  await deleteDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId));
+}
+
+/** La tarima se corrige sin tocar nada más: es un dato del pallet, no un hecho del depósito. */
+export async function cambiarTarima(palletId, tipoTarima) {
+  await updateDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
+    tipoTarima: tipoTarima || null, tocado: serverTimestamp()
+  });
 }
 
 /** Cerrar es decir "esta estiba está terminada". Abrir es rearmarla. */

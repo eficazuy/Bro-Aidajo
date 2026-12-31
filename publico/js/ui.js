@@ -35,3 +35,23 @@ export function filtrar(lista, texto, campos) {
   if (!t) return lista;
   return lista.filter((x) => campos.some((c) => String(x[c] ?? '').toLowerCase().includes(t)));
 }
+
+/**
+ * LOS BOTONES NO SE TOCAN HASTA QUE ESTÁN LOS DATOS.
+ *
+ * Cada pantalla dibuja primero y pide las listas después, que es lo correcto:
+ * así se ve algo enseguida. Pero el que toca "Armar un pallet" en ese segundo
+ * y medio abre una ventana con las listas de productos y posiciones VACÍAS, y
+ * entonces nada se encuentra y la plataforma parece rota. Pasaba en nueve
+ * pantallas y no lo agarró ninguna prueba, porque una prueba espera.
+ *
+ * Devuelve la función que los vuelve a encender.
+ */
+export function mientrasCarga(donde) {
+  const botones = [...donde.querySelectorAll('.titulo-con-acciones button')];
+  // Nacen apagados en el HTML de cada pantalla, que es lo único que no deja
+  // ni un instante para tocarlos. Acá se apagan igual, por si alguna pantalla
+  // nueva se olvida.
+  botones.forEach((b) => { b.disabled = true; });
+  return () => botones.forEach((b) => { b.disabled = false; });
+}

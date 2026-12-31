@@ -13,7 +13,7 @@ import {
   queEntraEnElAlcance, resumir, descongelar, queEstaCongelado
 } from './conteos.js';
 import { leerCSV, adivinarColumnas, enFilas, armarCSV, bajarCSV } from './planilla.js';
-import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+import { esc, numero, avisar, hoja, vacio, filtrar, mientrasCarga } from './ui.js';
 
 let conteos = [];
 let productos = [];
@@ -49,10 +49,12 @@ export async function pintarConteos(donde) {
   donde.querySelector('#nuevo').onclick = () => nuevoConteo(donde);
   donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
 
+  const yaCargo = mientrasCarga(donde);
   [conteos, productos, ubicaciones, miembros] = await Promise.all([
     listarConteos(), listarProductos(), listarUbicaciones(), listarMiembros()
   ]);
   donde.querySelector('#nuevo').disabled = false;
+  yaCargo();
   dibujar(donde, '');
 }
 
