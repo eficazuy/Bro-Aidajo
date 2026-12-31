@@ -167,15 +167,15 @@ service cloud.firestore {
       // que devuelve se vuelve a revisar contra esta regla.
       allow list: if soyAdmin(resource.data.empresaId);
 
-      // Y NADIE MÁS LA LISTA. Acá decía `allow list: if request.auth != null`, y con el
+      // Y NADIE MÁS. Acá decía `allow list: if request.auth != null`, y con el
       // acceso anónimo prendido eso es cualquiera: el que abre la página ya
       // tiene sesión, y podía bajarse la lista entera de la gente de la
       // empresa, con nombres, roles y uid. Se encontró probando contra la
       // Firebase de verdad, listándola desde afuera.
       //
-      // Se saca entera, no se arregla, porque NINGUNA pantalla lista esta
-      // colección: cada uno lee el suyo por uid y el equipo se arma con
-      // /miembros, que es la otra mitad. Un permiso sin un motivo se saca.
+      // Un Bro no la consulta nunca: lee el suyo por uid, y el equipo que ve
+      // en su pantalla se arma con /miembros, que es la otra mitad y no tiene
+      // llaves adentro.
 
       // El alta por QR: se crea a sí mismo, pero sólo lo que dice la invitación.
       allow create: if request.auth.uid == uid
