@@ -448,21 +448,35 @@ El inventario como sesión: alguien lo empieza, sobre un alcance elegido, y se p
 | `iniciadoPor`, `cerradoPor` | | |
 | `contadas` | number | para mostrar el avance sin leer las líneas |
 
-**EL CONGELAMIENTO DEL ALCANCE NO SE HIZO, Y SE CAMBIÓ POR ALGO MEJOR.** La idea era frenar
-los movimientos sobre esas posiciones mientras durara el conteo, para que no pasara que el
-encargado cuente 40, alguien saque 6, y la diferencia la pague él. Pero eso para el depósito,
-que es caro, y además no se puede hacer cumplir de verdad desde las reglas sin pagar una
-lectura extra en **cada** movimiento, para siempre, por una función que se usa unos días al
-año. Lo que se hizo en su lugar resuelve el mismo problema sin parar nada:
+| `frenado` | bool | el conteo congeló su alcance mientras dura |
+
+**EL CONGELAMIENTO EXISTE, PERO VIENE APAGADO, Y NO ES LO QUE PROTEGE AL QUE CONTÓ BIEN.**
+
+Lo que protege es otra cosa, que anda siempre y no para el depósito:
 
 1. **La foto se saca al contar, no al abrir.** Lo esperado de una línea es lo que el sistema
-   decía en el instante en que se escribió lo contado.
+   decía en el instante en que se escribió lo contado. (Sin señal, si la existencia no está en
+   el teléfono, se compara contra la foto de apertura y la línea queda marcada diciéndolo.)
 2. **Una línea que se movió después de contada no se ajusta.** Al ajustar se mira el stock otra
    vez: si no es el mismo que cuando se contó, alguien tocó esa posición, la plataforma lo dice
    y pide recontarla. No hace falta leer el libro ni un índice nuevo: si el número cambió, se
    movió.
 
-Si algún cliente igual quiere frenar el depósito mientras cuenta, se agrega; pero arranca así.
+Encima de eso, **el encargado puede tildar "frenar los movimientos" al abrir un conteo**, y
+entonces frena de verdad: lo que decide es la regla de Firestore, no la pantalla. Se anota en
+`empresas/{e}/estado/congelado` (`activo`, `conteoId`, `todo`, `ubicaciones`) y las reglas
+rechazan cualquier movimiento o existencia que toque una posición de esa lista. El celular lo
+avisa antes, para que nadie cargue veinte cajas y se entere al final.
+
+**EL PRECIO ESTÁ A LA VISTA:** para que el freno frene hay que leer ese documento en cada
+movimiento, siempre, esté prendido o apagado, porque leerlo es la única manera de saberlo. Es
+una lectura más por movimiento. Se paga porque la alternativa es un candado que no cierra.
+
+Se congela mientras se **cuenta**, no mientras se decide: pausar el conteo suelta el depósito,
+reanudarlo lo vuelve a frenar, y terminar de contar lo suelta solo. Eso último lo puede hacer
+el Bro, porque el que termina de contar suele ser él: la regla lo deja apagar el freno (y nada
+más que eso) de un conteo que ya esté cerrado, y un conteo no se cierra con una línea sin
+contar.
 
 #### `.../conteos/{conteoId}/lineas/{lineaId}`
 

@@ -75,6 +75,64 @@ const cuales = () => collection(db, 'empresas', EMPRESA.id, 'conteos');
 const cual = (id) => doc(db, 'empresas', EMPRESA.id, 'conteos', id);
 const lineasDe = (id) => collection(db, 'empresas', EMPRESA.id, 'conteos', id, 'lineas');
 const existencia = (llave) => doc(db, 'empresas', EMPRESA.id, 'existencias', llave);
+const elCongelado = () => doc(db, 'empresas', EMPRESA.id, 'estado', 'congelado');
+
+/** Más de esto no entra en un documento, y tampoco se camina en un turno. */
+const TOPE_DE_POSICIONES_CONGELADAS = 200;
+
+// ------------------------------------------------------------- congelar
+/**
+ * FRENAR EL DEPÓSITO MIENTRAS SE CUENTA. Es un interruptor del conteo y viene
+ * apagado, porque lo que protege al que contó bien ya está resuelto de otra
+ * manera: la foto se saca al contar, y una línea que se movió después no se
+ * ajusta. Pero hay operaciones donde el encargado prefiere frenar y contar
+ * tranquilo, y entonces se frena de verdad: lo que decide es la regla de
+ * Firestore, no esta función ni un botón escondido.
+ *
+ * Se paga con una lectura más por movimiento, siempre. Está dicho en las
+ * reglas y en el modelo.
+ */
+export async function congelar({ conteoId, ubicaciones = [], todo = false }) {
+  if (!todo && ubicaciones.length > TOPE_DE_POSICIONES_CONGELADAS) {
+    throw new Error(`Son ${ubicaciones.length} posiciones: para frenar tantas conviene frenar el depósito entero, que además es lo que de verdad va a pasar.`);
+  }
+  await setDoc(elCongelado(), {
+    activo: true,
+    conteoId,
+    todo,
+    ubicaciones: todo ? [] : [...new Set(ubicaciones)],
+    congeladoPor: firma(),
+    desde: serverTimestamp()
+  });
+}
+
+export async function descongelar(conteoId = null) {
+  const d = await getDoc(elCongelado());
+  if (!d.exists() || d.data().activo !== true) return false;
+  // No se descongela un conteo con el botón de otro.
+  if (conteoId && d.data().conteoId !== conteoId) return false;
+  await setDoc(elCongelado(), { activo: false, conteoId: null, todo: false, ubicaciones: [] }, { merge: true });
+  return true;
+}
+
+/**
+ * Para avisar ANTES. La regla es la que frena; esto es para que el Bro no
+ * cargue veinte cajas y recién ahí se entere de que no se podía.
+ */
+export async function queEstaCongelado() {
+  try {
+    const d = await getDoc(elCongelado());
+    if (!d.exists() || d.data().activo !== true) return null;
+    return d.data();
+  } catch {
+    return null;
+  }
+}
+
+export function estaCongelada(congelamiento, ubicacion) {
+  if (!congelamiento) return false;
+  return congelamiento.todo === true || (congelamiento.ubicaciones || []).includes(ubicacion);
+}
 
 // ------------------------------------------------------------------- el ABC
 /**
@@ -126,7 +184,7 @@ export async function queEntraEnElAlcance({ alcance, alcanceRef = [] }) {
 }
 
 // ------------------------------------------------------------------- abrir
-export async function abrirConteo({ alcance, alcanceRef = [], modo = 'ciego', asignadoA = [] }) {
+export async function abrirConteo({ alcance, alcanceRef = [], modo = 'ciego', asignadoA = [], frenar = false }) {
   if (!ALCANCES[alcance]) throw new Error('Elegí qué se va a contar.');
   if (alcance !== 'deposito' && alcance !== 'abc' && !alcanceRef.length) {
     throw new Error('Elegí al menos uno.');
@@ -143,6 +201,7 @@ export async function abrirConteo({ alcance, alcanceRef = [], modo = 'ciego', as
     alcanceRef,
     modo,
     estado: 'abierto',
+    frenado: frenar,
     asignadoA,
     iniciadoPor: firma(),
     iniciadoEl: serverTimestamp(),
@@ -175,11 +234,17 @@ export async function abrirConteo({ alcance, alcanceRef = [], modo = 'ciego', as
       observacion: null,
       aparecida: false,
       ajustada: false,
-      movida: false
+      movida: false,
+      deApertura: false
     });
   }
   await lote.commit();
-  return { conteoId: id, lineas: dentro.length };
+
+  if (frenar) {
+    const posiciones = [...new Set(dentro.map((e) => e.ubicacion))];
+    await congelar({ conteoId: id, ubicaciones: posiciones, todo: alcance === 'deposito' });
+  }
+  return { conteoId: id, lineas: dentro.length, frenadas: frenar ? new Set(dentro.map((e) => e.ubicacion)).size : 0 };
 }
 
 // ------------------------------------------------------------------ contar
@@ -204,11 +269,25 @@ export async function contarLinea(id, lineaId, { contado, observacion = null, re
   const l = d.data();
 
   // LA FOTO SE SACA ACÁ, en el momento de contar, no cuando se abrió el conteo.
-  const hoy = await getDoc(existencia(lineaId));
-  const esperado = hoy.exists() ? (hoy.data().cantidad || 0) : 0;
+  //
+  // SIN SEÑAL puede no haber foto de hoy: una existencia que el teléfono nunca
+  // leyó no está en su cache. Ahí se compara contra la foto de apertura, que
+  // viaja adentro de la línea y el teléfono sí tiene, y la línea queda marcada
+  // para que el encargado sepa contra qué se comparó. Lo que no se hace nunca
+  // es dejar al Bro sin poder anotar lo que contó: contar es el trabajo.
+  let esperado;
+  let deApertura = false;
+  try {
+    const hoy = await getDoc(existencia(lineaId));
+    esperado = hoy.exists() ? (hoy.data().cantidad || 0) : 0;
+  } catch {
+    esperado = l.esperadoAlAbrir || 0;
+    deApertura = true;
+  }
 
   await updateDoc(ref, {
     esperado,
+    deApertura,
     contado: n,
     diferencia: n - esperado,
     contadoPor: firma(),
@@ -271,7 +350,8 @@ export async function sumarLoQueAparecio(id, { ubicacion, palletId = null, sku, 
     observacion: 'Apareció contando',
     aparecida: true,
     ajustada: false,
-    movida: false
+    movida: false,
+    deApertura: false
   }, { merge: true });
 
   const c = await getDoc(cual(id));
@@ -363,10 +443,34 @@ export async function cerrarConteo(id) {
     cerradoEl: serverTimestamp(),
     tocado: serverTimestamp()
   });
+
+  // Se congela MIENTRAS SE CUENTA, no mientras se decide: terminado el conteo
+  // el depósito sigue andando, aunque falte resolver las diferencias. Y si
+  // alguien mueve algo en el medio, esa línea no se ajusta sola.
+  //
+  // Va DESPUÉS de cerrar y entre paréntesis a propósito: el que termina de
+  // contar suele ser el Bro, y soltar el depósito es algo que la regla sólo
+  // le deja hacer una vez que el conteo está cerrado. Si no se pudo soltar, el
+  // conteo igual quedó cerrado y el encargado lo suelta con un botón: lo que
+  // no puede pasar es que el trabajo de contar se pierda por esto.
+  try {
+    await descongelar(id);
+  } catch {
+    r.quedoFrenado = true;
+  }
   return r;
 }
 
+/** Pausar es soltar el depósito: nadie frena un rack mientras el equipo almuerza. */
 export async function pausarConteo(id, pausado = true) {
+  const c = await traerConteo(id);
+  if (c.frenado) {
+    if (pausado) await descongelar(id);
+    else {
+      const dentro = await queEntraEnElAlcance(c);
+      await congelar({ conteoId: id, ubicaciones: dentro.map((e) => e.ubicacion), todo: c.alcance === 'deposito' });
+    }
+  }
   await updateDoc(cual(id), { estado: pausado ? 'pausado' : 'abierto', tocado: serverTimestamp() });
 }
 

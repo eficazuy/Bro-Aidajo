@@ -10,7 +10,7 @@ import { listarMiembros } from './equipo.js';
 import {
   ALCANCES, ESTADOS, abrirConteo, listarConteos, traerConteo, lineasDelConteo,
   cerrarConteo, pausarConteo, ajustarLinea, ajustarTodo, pedirRecuentoDe,
-  queEntraEnElAlcance, resumir
+  queEntraEnElAlcance, resumir, descongelar, queEstaCongelado
 } from './conteos.js';
 import { leerCSV, adivinarColumnas, enFilas, armarCSV, bajarCSV } from './planilla.js';
 import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
@@ -150,6 +150,14 @@ function nuevoConteo(donde) {
         </select>
       </label>
     </div>
+    <label class="tilde" style="margin-top:6px">
+      <input type="checkbox" id="frenar">
+      Frenar los movimientos en esas posiciones mientras se cuenta
+    </label>
+    <p class="al-margen" style="margin:8px 0 0">
+      No hace falta: si alguien mueve algo mientras se cuenta, la plataforma lo ve y no ajusta
+      esa línea sin recontarla. Frenar es para cuando preferís contar con el depósito quieto.
+    </p>
     <div id="cuantas" class="aviso" style="margin:14px 0" hidden></div>
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Empezarlo</button>
@@ -222,7 +230,8 @@ function nuevoConteo(donde) {
         alcance: sel.value,
         alcanceRef: loElegido(),
         modo: tapa.querySelector('#modo').value,
-        asignadoA: bro ? [Number(bro)] : []
+        asignadoA: bro ? [Number(bro)] : [],
+        frenar: tapa.querySelector('#frenar').checked
       });
       tapa.remove();
       conteos = await listarConteos();
@@ -240,6 +249,8 @@ function nuevoConteo(donde) {
 async function verConteo(id, donde) {
   const c = await traerConteo(id);
   const ls = await lineasDelConteo(id);
+  const freno = await queEstaCongelado();
+  const frenoVivo = freno?.conteoId === id;
   const r = resumir(ls);
   const conDiferencia = ls.filter((l) => l.diferencia !== 0 && l.contado !== null && l.contado !== undefined);
 
@@ -252,6 +263,10 @@ async function verConteo(id, donde) {
       ${esc(ALCANCES[c.alcance] || c.alcance)} · ${esc(ESTADOS[c.estado] || c.estado)} · ${numero(r.contadas)} de ${numero(r.lineas)} líneas contadas ·
       empezó ${esc(fecha(c.iniciadoEl))} ${c.iniciadoPor?.nombre ? `· lo abrió ${esc(c.iniciadoPor.nombre)}` : ''}
     </p>
+    ${frenoVivo ? `<div class="aviso cuidado" id="avisofreno">
+      El depósito está frenado en esas posiciones: nadie puede mover nada de ahí hasta que
+      termine el conteo. <button id="soltar" class="boton callado chico" style="margin-left:8px">Soltarlo ya</button>
+    </div>` : ''}
 
     <div class="tarjetas" style="margin:18px 0">
       <div class="tarjeta cifra"><span class="dato">${numero(r.exactas)}</span><span class="rotulo">Dieron justo</span></div>
@@ -283,6 +298,12 @@ async function verConteo(id, donde) {
   tapa.querySelector('#cerrar-conteo').onclick = () => tapa.remove();
 
   const refrescar = async () => { tapa.remove(); conteos = await listarConteos(); dibujar(donde, ''); verConteo(id, donde); };
+
+  tapa.querySelector('#soltar')?.addEventListener('click', async () => {
+    await descongelar(id);
+    avisar(tapa.querySelector('#dicho'), 'Listo, el depósito se puede mover otra vez. El conteo sigue abierto.');
+    tapa.querySelector('#avisofreno').hidden = true;
+  });
 
   tapa.querySelector('#pausar')?.addEventListener('click', async () => {
     await pausarConteo(id, c.estado !== 'pausado');
@@ -363,6 +384,7 @@ async function verConteo(id, donde) {
             ${l.recontada ? ' · recontada' : ''}
             ${l.ajustada ? ' · <strong>ajustada</strong>' : ''}
             ${l.movida ? ' · <strong>se movió después de contarla</strong>' : ''}
+            ${l.deApertura ? ' · contada sin señal, comparada contra la foto de apertura' : ''}
           </div>
         </span>
       </button>`;

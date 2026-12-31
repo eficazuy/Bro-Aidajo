@@ -56,6 +56,12 @@ const refrescar = (pantalla, texto) => ir(`cosa/${encodeURIComponent(texto)}`);
 // ------------------------------------------------------------- una posición
 async function verUbicacion(pantalla, u, yo) {
   const hay = await existencias({ ubicacion: u.codigo });
+  // Si hay un inventario contando acá, la base va a rechazar cualquier
+  // movimiento. Se avisa ANTES: nadie tiene que cargar veinte cajas para
+  // enterarse recién al final de que no se podía.
+  const { queEstaCongelado, estaCongelada } = await import('./conteos.js');
+  const freno = MODULOS.conteos ? await queEstaCongelado() : null;
+  const congelada = estaCongelada(freno, u.codigo);
   const pallets = [...new Set(hay.map((e) => e.palletId).filter((p) => p && p !== SIN_PALLET))];
   const sueltas = hay.filter((e) => !e.palletId || e.palletId === SIN_PALLET);
 
@@ -74,17 +80,20 @@ async function verUbicacion(pantalla, u, yo) {
           <span class="numero">${numero(e.cantidad)}</span>
           <span class="crece"><span class="nombre">${esc(describir(e.sku))}</span>
             <div class="al-pie">${esc(e.sku)}${MODULOS.lotes && e.loteId !== SIN_LOTE ? ` · lote ${esc(String(e.loteId).split('__').pop())}` : ''}</div></span>
-          <button class="boton callado chico" data-sacar="${esc(e.llave)}">Sacar</button>
+          ${congelada ? '' : `<button class="boton callado chico" data-sacar="${esc(e.llave)}">Sacar</button>`}
         </div>`).join('')}</div>` : ''}
 
       ${!hay.length ? vacio('Acá no hay nada cargado.') : ''}
 
-      <button id="poner" class="boton ancho" style="margin-top:18px">Poner algo acá</button>
-      <button id="armar" class="boton callado ancho" style="margin-top:10px">Armar un pallet acá</button>
+      ${congelada
+        ? '<div class="aviso malo" style="margin-top:18px">Esta posición está contando inventario: hasta que termine, de acá no sale ni entra nada.</div>'
+        : `<button id="poner" class="boton ancho" style="margin-top:18px">Poner algo acá</button>
+           <button id="armar" class="boton callado ancho" style="margin-top:10px">Armar un pallet acá</button>`}
     </main>`;
 
   engancharCabecera(pantalla);
   pantalla.querySelectorAll('[data-pallet]').forEach((b) => { b.onclick = () => refrescar(pantalla, b.dataset.pallet); });
+  if (congelada) return;
   pantalla.querySelector('#poner').onclick = () => ponerAlgo(pantalla, u, yo);
   pantalla.querySelector('#armar').onclick = async () => {
     try {

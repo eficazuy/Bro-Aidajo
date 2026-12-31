@@ -271,6 +271,9 @@ try {
     await tel.waitForSelector('#guardar');
     await tel.fill('#cantidad', String(cuanto));
     await tel.click('#guardar');
+    // Se espera a que la hoja se vaya: si no, el próximo toque le pega a la
+    // hoja que todavía está arriba y la prueba se cae por una razón que no es.
+    await tel.waitForSelector('#guardar', { state: 'detached', timeout: 15000 }).catch(() => {});
   };
 
   await contarLinea('CER-473', 120);
@@ -484,6 +487,9 @@ try {
       return l?.contado === 47;
     }, 60);
     afirmar(subio, 'lo que el Bro contó sin señal no subió solo al volver la señal');
+    const sinSenial = await leerDoc(`empresas/empresa/conteos/${porListado.id}/lineas/${encodeURIComponent('MUELLE 1__SIN-PALLET__CER-473__SIN-LOTE')}`);
+    afirmar(sinSenial?.contado === 47 && (sinSenial?.esperado === 48 || sinSenial?.deApertura === true),
+      `lo contado sin señal tiene que quedar comparado contra algo y decir contra qué: esperado ${sinSenial?.esperado}, de apertura ${sinSenial?.deApertura}`);
   }
 
   // --------- 14 bis. una lista vacía sin señal no es una lista vacía
@@ -501,6 +507,95 @@ try {
   afirmar(!/no tiene líneas/.test(sinBajar) && /señal/.test(sinBajar),
     `un inventario que el celular nunca abrió, sin señal, no puede decir que está vacío: "${sinBajar.replace(/\s+/g, ' ').trim().slice(0, 140)}"`);
   await otroCel.setOffline(false);
+
+  // ---------- 14 ter. el interruptor de frenar el depósito mientras se cuenta
+  //
+  // Viene apagado: lo que protege al que contó bien ya está resuelto sin parar
+  // nada. Pero cuando se prende, FRENA DE VERDAD, y lo que frena es la regla.
+  afirmar((await leerDoc('empresas/empresa/estado/congelado'))?.activo !== true,
+    'el congelamiento tendría que venir apagado: frenar el depósito no puede ser lo de fábrica');
+
+  const uidDelBro = ((await listar('miembros'))[0]?.uids || [])[0];
+  afirmar(!!uidDelBro, 'no se encontró el aparato del Bro para firmar los movimientos de prueba');
+
+  // Se abre un inventario de una zona, frenándola.
+  await pc.click('#nuevo');
+  await pc.waitForSelector('#alcance');
+  await pc.selectOption('#alcance', 'ubicaciones');
+  await pc.fill('#ubis', '03-12-B-01');
+  await pc.click('#frenar');
+  await pc.waitForFunction(() => /líneas en/.test(document.querySelector('#cuantas')?.textContent || ''), null, { timeout: 15000 }).catch(() => {});
+  await pc.click('#guardar');
+  await pc.waitForSelector('#cerrar-conteo', { timeout: 15000 });
+  const frenado = (await listar('conteos')).find((c) => c.frenado === true);
+  afirmar(!!frenado, 'el inventario no quedó marcado como frenado');
+  const freno = await leerDoc('empresas/empresa/estado/congelado');
+  afirmar(freno?.activo === true && (freno.ubicaciones || []).includes('03-12-B-01'),
+    `al frenar no quedaron anotadas las posiciones: ${JSON.stringify(freno?.ubicaciones)}`);
+  afirmar(await pc.isVisible('#avisofreno'), 'el encargado no ve que el depósito está frenado');
+
+  // LA REGLA es la que frena, y se prueba por fuera de la app, con el token
+  // del Bro: una posición de la zona congelada no se puede tocar, y una de
+  // afuera sí.
+  const escribirMovimiento = (ubicacion) => fetch(`${FIRESTORE}/empresas/empresa/movimientos/m-${Math.random().toString(36).slice(2, 12)}`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ fields: {
+      tipo: valor('recepcion'), sku: valor('CER-473'), loteId: valor('SIN-LOTE'), cantidad: valor(1),
+      desde: valor(null), hacia: valor({ deposito: 'principal', ubicacion, pallet: 'SIN-PALLET' }),
+      quien: valor({ uid: uidDelBro, nombre: 'Marcelo', numeroBro: 1 }), depositoId: valor('principal')
+    } })
+  });
+  const adentro = await escribirMovimiento('03-12-B-01');
+  afirmar(adentro.status === 403,
+    `con el depósito frenado, un Bro igual pudo mover una posición que se está contando (${adentro.status}): el freno tiene que ser la regla, no la pantalla`);
+  const afuera = await escribirMovimiento('MUELLE 1');
+  afirmar(afuera.ok,
+    `el freno de una zona se llevó puesto el resto del depósito (${afuera.status}): se frena lo que se cuenta, no todo`);
+
+  // El celular lo dice antes, en vez de dejar que cargue y después rebote.
+  await tel.goto(`${SITIO}/terminal.html?emulador=1&u=03-12-B-01`);
+  await tel.waitForSelector('.pagina-bro', { timeout: 20000 });
+  await new Promise((r) => setTimeout(r, 800));
+  const loQueDice = await tel.textContent('.pagina-bro');
+  afirmar(/contando inventario/.test(loQueDice) && !(await tel.isVisible('#poner')),
+    `el celular tendría que avisar que la posición está contando, en vez de ofrecer cargar: "${loQueDice.replace(/\s+/g, ' ').trim().slice(0, 120)}"`);
+
+  // Pausar un conteo es soltar el depósito: nadie frena un rack mientras el
+  // equipo almuerza. Y al reanudarlo, vuelve a frenarse.
+  await pc.click('#pausar');
+  await pc.waitForSelector('#cerrar-conteo', { timeout: 15000 });
+  await new Promise((r) => setTimeout(r, 800));
+  afirmar((await leerDoc('empresas/empresa/estado/congelado'))?.activo === false,
+    'pausar el conteo tendría que soltar el depósito');
+  const enPausa = await escribirMovimiento('03-12-B-01');
+  afirmar(enPausa.ok, `con el conteo pausado el depósito sigue frenado (${enPausa.status})`);
+
+  await pc.click('#pausar');
+  await pc.waitForSelector('#cerrar-conteo', { timeout: 15000 });
+  await new Promise((r) => setTimeout(r, 800));
+  const alVolver = await escribirMovimiento('03-12-B-01');
+  afirmar(alVolver.status === 403, `al reanudar el conteo el depósito no volvió a frenarse (${alVolver.status})`);
+
+  // Y el que termina de contar suelta el depósito, aunque sea el Bro: soltarlo
+  // es parte de terminar, y la regla se lo deja sólo cuando el conteo cerró.
+  await pc.click('#cerrar-conteo');
+  await tel.goto(`${SITIO}/terminal.html?emulador=1#conteos`);
+  await tel.waitForSelector(`[data-conteo="${frenado.id}"]`, { timeout: 15000 });
+  await tel.click(`[data-conteo="${frenado.id}"]`);
+  await tel.waitForSelector('[data-posicion]', { timeout: 15000 });
+  await tel.click('[data-posicion="03-12-B-01"]');
+  await tel.waitForSelector('[data-linea]');
+  await contarLinea('CER-473', 120);
+  await tel.waitForSelector('[data-linea]', { timeout: 15000 });
+  await contarLinea('AGU-2L', 54);
+  await tel.waitForSelector('[data-linea]', { timeout: 15000 });
+  await tel.click('#volver');
+  await tel.waitForSelector('#terminar');
+  await tel.click('#terminar');
+  const solto = await hastaQue(async () => (await leerDoc('empresas/empresa/estado/congelado'))?.activo === false, 60);
+  afirmar(solto, 'el Bro terminó de contar y el depósito quedó frenado: soltarlo es parte de terminar');
+  const despues = await escribirMovimiento('03-12-B-01');
+  afirmar(despues.ok, `con el conteo cerrado el depósito sigue frenado (${despues.status})`);
 
   // ------------------------------------- 15. un módulo apagado no existe
   const apagado = mkdtempSync(join(tmpdir(), 'sin-conteos-'));

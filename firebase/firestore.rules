@@ -67,6 +67,34 @@ service cloud.firestore {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
     }
 
+    // ------------------------------------- las posiciones que están contando
+    //
+    // Un inventario puede congelar su alcance: mientras dure, nadie mueve nada
+    // de esas posiciones. Es un interruptor del conteo, apagado de fábrica.
+    //
+    // EL PRECIO ESTÁ A LA VISTA: para que esto frene de verdad hay que leer
+    // este documento en cada movimiento, siempre, esté el congelamiento
+    // prendido o apagado, porque leerlo es la única manera de saberlo. Es una
+    // lectura más por movimiento. Se paga porque la alternativa es un candado
+    // que no cierra, y acá un candado que no cierra no se vende como candado.
+    function congelado(empresa) {
+      return get(/databases/$(base)/documents/empresas/$(empresa)/estado/congelado).data;
+    }
+    function hayCongelamiento(empresa) {
+      return exists(/databases/$(base)/documents/empresas/$(empresa)/estado/congelado)
+        && congelado(empresa).activo == true;
+    }
+    function sePuedeTocar(empresa, u) {
+      return !hayCongelamiento(empresa)
+        || !(congelado(empresa).todo == true || congelado(empresa).ubicaciones.hasAny([u]));
+    }
+    // Un movimiento toca una punta, la otra o las dos: las dos tienen que estar
+    // libres. Sacar de una posición congelada es tan grave como meterle algo.
+    function elMovimientoNoTocaNadaCongelado(empresa) {
+      return (request.resource.data.desde == null || sePuedeTocar(empresa, request.resource.data.desde.ubicacion))
+        && (request.resource.data.hacia == null || sePuedeTocar(empresa, request.resource.data.hacia.ubicacion));
+    }
+
     // ------------------------------------------------- el alta de un Bro por QR
     // El admin crea la invitación con el número de Bro ya asignado. El Bro entra
     // con sesión anónima, lee la invitación y se crea su propio /usuarios/{uid}.
@@ -194,13 +222,32 @@ service cloud.firestore {
       // existencia se recalcula. Por eso lo de abajo importa tanto.
       match /existencias/{existencia} {
         allow read: if soyDelDeposito(empresa);
-        allow write: if soyDelDeposito(empresa);
+        allow write: if soyDelDeposito(empresa)
+          && sePuedeTocar(empresa, request.resource.data.ubicacion);
+      }
+
+      // Lo que está congelado por un inventario. Lo escribe el admin, y el
+      // depósito entero lo lee para avisar antes de que alguien cargue algo
+      // que la base después le va a rechazar.
+      match /estado/{cual} {
+        allow read: if soyDelDeposito(empresa);
+        // El que termina de contar suele ser el Bro, y soltar el depósito es
+        // parte de terminar. Puede soltarlo, y nada más que eso: sólo apagar
+        // el freno, y sólo de un conteo que ya está cerrado. Para que un Bro
+        // pudiera mover algo frenado tendría primero que cerrar el conteo, y
+        // eso no se puede con una línea sin contar.
+        allow write: if soyAdmin(empresa)
+          || (soyDelDeposito(empresa)
+              && request.resource.data.activo == false
+              && resource != null
+              && get(/databases/$(base)/documents/empresas/$(empresa)/conteos/$(resource.data.conteoId)).data.estado != 'abierto');
       }
 
       // EL LIBRO. Se escribe una vez y no se toca nunca más, ni el admin.
       match /movimientos/{movimiento} {
         allow read: if soyDelDeposito(empresa);
-        allow create: if soyDelDeposito(empresa) && firmadoPorMi();
+        allow create: if soyDelDeposito(empresa) && firmadoPorMi()
+          && elMovimientoNoTocaNadaCongelado(empresa);
         allow update, delete: if false;
       }
 
@@ -253,7 +300,7 @@ service cloud.firestore {
           allow update: if soyAdmin(empresa)
             || (soyDelDeposito(empresa) && soloCambia([
                  'esperado', 'contado', 'diferencia', 'contadoPor', 'contadoEl',
-                 'recontada', 'observacion', 'movida'
+                 'recontada', 'observacion', 'movida', 'deApertura'
                ]));
         }
       }
