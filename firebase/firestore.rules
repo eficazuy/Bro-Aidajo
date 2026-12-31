@@ -140,7 +140,18 @@ service cloud.firestore {
     function invitacionVale(codigo) {
       return exists(/databases/$(base)/documents/invitaciones/$(codigo))
         && invitacion(codigo).revocada == false
-        && (invitacion(codigo).expira == null || invitacion(codigo).expira > request.time);
+        && (invitacion(codigo).expira == null || invitacion(codigo).expira > request.time)
+        && elMiembroAnda(invitacion(codigo).empresaId, invitacion(codigo).miembroId);
+    }
+
+    // LA PERSONA TIENE QUE SEGUIR TRABAJANDO ACÁ. Sin esto, el Bro al que le
+    // dieron la baja se guardaba su código —lo tiene en su propio documento,
+    // que puede leer— y con una sesión nueva volvía a darse de alta solo. La
+    // pantalla revoca la invitación al dar la baja, pero una puerta que
+    // depende de que una pantalla se haya acordado no es una puerta.
+    function elMiembroAnda(empresa, miembroId) {
+      return exists(/databases/$(base)/documents/empresas/$(empresa)/miembros/$(miembroId))
+        && get(/databases/$(base)/documents/empresas/$(empresa)/miembros/$(miembroId)).data.activo == true;
     }
 
     match /usuarios/{uid} {

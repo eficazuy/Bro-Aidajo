@@ -783,6 +783,27 @@ ninguno obliga a volver sobre el anterior.
 Los lotes salieron del paso 2 porque son un módulo apagado de fábrica: entran con el paso 3,
 donde la existencia los necesita, y sólo si el cliente los prendió.
 
+### Cortar el acceso es apagar los teléfonos, no marcar un campo
+
+`darDeBaja` marcaba `activo: false` en la persona y revocaba su invitación, y la pantalla decía
+que el QR dejaba de servir. **Pero el Bro seguía trabajando con el celular que ya tenía
+conectado.** Las reglas no miran a la persona en cada operación: miran `/usuarios/{uid}`, que es
+una sola lectura, y ese documento quedaba encendido.
+
+Ahora la baja apaga todos los aparatos de esa persona, uno por uno —puede tener más de uno
+enganchado: el que se le rompió y el que usa hoy—, y recién después marca la persona y revoca la
+invitación.
+
+**Y hay una segunda puerta, en la regla.** El Bro dado de baja se guarda su código: lo tiene en
+su propio documento y puede leerlo. Con una sesión nueva se daba de alta otra vez solo. La
+pantalla revoca la invitación, sí, pero *una puerta que depende de que una pantalla se haya
+acordado no es una puerta*: ahora el alta exige además que la persona siga activa en `miembros`.
+
+Lo que **no** se hizo: que `soyDe` mire también a la persona en cada operación. Eso es una
+lectura más por cada cosa que alguien toca en el depósito, todo el día, para cubrir un caso que
+ya está cubierto en los dos lugares donde ocurre. El precio no vale la pena y queda escrito acá
+para que nadie lo "arregle" sin saberlo.
+
 ### El código de alta vive bajo llave, y por qué eso es el corazón del QR
 
 La pantalla del QR dice, desde el primer día: *el QR no se entrega, vive acá, y nadie puede

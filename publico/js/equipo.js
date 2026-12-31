@@ -108,6 +108,21 @@ export async function codigoDe(miembroId) {
 
 export async function darDeBaja(miembroId, codigoDado) {
   const codigo = codigoDado || await codigoDe(miembroId);
+  const m = await getDoc(camino.miembro(miembroId));
+
+  // CORTAR EL ACCESO ES APAGAR LOS TELÉFONOS, no marcar un campo. Acá se
+  // marcaba `activo: false` en la persona y listo, pero las reglas no miran
+  // ese campo en cada operación: miran /usuarios/{uid}, que es lo que cuesta
+  // una sola lectura. Así que el Bro dado de baja SEGUÍA TRABAJANDO con el
+  // teléfono que ya tenía conectado, y el aviso de la pantalla era mentira.
+  // Lo encontró una revisión de las reglas, no una prueba de pantalla.
+  //
+  // Se apagan todos sus aparatos, uno por uno, porque una persona puede tener
+  // más de uno enganchado: el celular que se le rompió y el que usa hoy.
+  for (const uid of (m.exists() ? m.data().uids || [] : [])) {
+    await updateDoc(camino.usuario(uid), { activo: false, baja: serverTimestamp() });
+  }
+
   await updateDoc(camino.miembro(miembroId), { activo: false, baja: serverTimestamp() });
   if (codigo) await updateDoc(camino.invitacion(codigo), { revocada: true });
 }

@@ -210,6 +210,35 @@ const comoJefeDeVerdad = await entrarComo('jefe@acme.uy', 'admin');
 const elQR = await fetch(`${FIRESTORE}/empresas/empresa/miembros/bro-1/privado/invitacion`, { headers: comoJefeDeVerdad });
 afirmar(elQR.status === 200, `el admin tiene que poder mostrar el QR de su gente y no pudo (HTTP ${elQR.status})`);
 
+// --------------------------------- 7. al que le dieron la baja no vuelve solo
+// El Bro dado de baja se guarda su código: lo tiene en su propio documento y
+// puede leerlo. Con una sesión nueva se daba de alta otra vez, con activo en
+// true, y volvía a entrar al depósito como si nada.
+//
+// Se prueba dejando la invitación SIN revocar a propósito, apagando sólo a la
+// persona. Si lo único que frena el regreso es que la pantalla se acuerde de
+// revocar, no es una puerta: es una costumbre. La puerta tiene que estar en la
+// regla.
+await sembrar('empresas/empresa/miembros/bro-9', { numeroBro: 9, nombre: 'Fede', activo: false, rol: 'bro' });
+await sembrar('invitaciones/CODIGO-DE-FEDE', {
+  empresaId: 'empresa', depositoId: 'principal', rol: 'bro', miembroId: 'bro-9', numeroBro: 9,
+  nombre: 'Fede', reutilizable: true, revocada: false, usos: 0, ultimoUso: null, expira: null
+});
+
+const r3 = await fetch(`${AUTH}/accounts:signUp?key=cualquiera`, {
+  method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ returnSecureToken: true })
+});
+const deBaja = await r3.json();
+const vuelta = await fetch(`${FIRESTORE}/usuarios/${deBaja.localId}`, {
+  method: 'PATCH',
+  headers: { Authorization: `Bearer ${deBaja.idToken}`, 'Content-Type': 'application/json' },
+  body: JSON.stringify({ fields: Object.fromEntries(Object.entries({
+    empresaId: 'empresa', rol: 'bro', activo: true, codigo: 'CODIGO-DE-FEDE', miembroId: 'bro-9', numeroBro: 9
+  }).map(([k, v]) => [k, valor(v)])) })
+});
+afirmar(vuelta.status === 403,
+  `el Bro al que le dieron la baja volvió a entrar solo con su código viejo (HTTP ${vuelta.status})`);
+
 console.log(`\n  ${bien} bien, ${mal} mal`);
 if (mal) {
   console.log('\n  Lo que falló:');

@@ -234,6 +234,21 @@ try {
   afirmar(bro1 && bro1.activo?.booleanValue === false, 'dar de baja tiene que dejar el registro, no borrarlo');
   afirmar(bro1 && (bro1.uids?.arrayValue?.values || []).length === 1, 'el uid del celular tiene que haber quedado anotado en la persona');
 
+  // DAR DE BAJA TIENE QUE APAGAR EL TELÉFONO, no marcar un campo. Las reglas
+  // no miran a la persona en cada operación, miran /usuarios/{uid}: si la baja
+  // no apaga ese documento, el Bro sigue trabajando con el celular que ya
+  // tenía conectado y el aviso de la pantalla es mentira. Pasó: la baja no lo
+  // apagaba, y ninguna prueba lo miraba.
+  const uidDelBro1 = bro1?.uids?.arrayValue?.values?.[0]?.stringValue;
+  const suUsuario = uidDelBro1 ? await leerDoc(`usuarios/${uidDelBro1}`) : null;
+  afirmar(suUsuario && suUsuario.activo?.booleanValue === false,
+    'al Bro dado de baja le quedó el teléfono andando: la baja apagó a la persona pero no su acceso');
+
+  const codigoDelBro1 = new URL(direccion).searchParams.get('q');
+  const laSuya = await leerDoc(`invitaciones/${codigoDelBro1}`);
+  afirmar(laSuya && laSuya.revocada?.booleanValue === true,
+    'la baja tiene que revocar la invitación, si no el mismo QR lo vuelve a meter adentro');
+
   afirmar(errores.length === 0, `la consola del navegador tiró errores: ${errores.slice(0, 2).join(' | ')}`);
 } finally {
   await navegador.close();
