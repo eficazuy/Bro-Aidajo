@@ -12,6 +12,7 @@ import {
   desarmarPallet, cerrarPallet, abrirPallet, armarPallet
 } from './pallets.js';
 import { esc, numero, avisar, hoja, vacio } from './ui.js';
+import { leerCantidad, exigirCantidad } from './numeros.js';
 import { laQueSirvePara } from './tareas.js';
 import { ir } from './terminal.js';
 
@@ -128,9 +129,38 @@ function campoDeProducto(id = 'sku') {
     </datalist>`;
 }
 
+/**
+ * LA UNIDAD VA PRIMERO Y SIEMPRE ESTÁ.
+ *
+ * Si el producto tenía cargada sólo "Caja x24", la lista arrancaba en la caja:
+ * el Bro escribía 10 pensando en diez unidades y la plataforma subía 240 sin
+ * decirle nada. La unidad base es la que no se puede equivocar, así que es la
+ * que queda elegida de entrada; la caja se elige a propósito.
+ */
+/**
+ * LO ENTENDIDO, A LA VISTA. Debajo del campo de cantidad se escribe lo que la
+ * plataforma leyó -"Son 1.000 unidades"- mientras la persona escribe. Un
+ * número que nadie leyó es un número que algún día va a estar mal.
+ */
+function mostrarLoEntendido(tapa, unidadBase = 'UN') {
+  const campo = tapa.querySelector('#cantidad');
+  if (!campo) return;
+  const dicho = document.createElement('p');
+  dicho.className = 'al-margen lo-entendido';
+  campo.closest('.campo')?.appendChild(dicho);
+  const pintar = () => {
+    const { comoSeLee, porque, pregunta } = leerCantidad(campo.value, unidadBase);
+    dicho.textContent = campo.value.trim() ? (pregunta ? `${comoSeLee}. ${pregunta}` : (comoSeLee || porque || '')) : '';
+  };
+  campo.addEventListener('input', pintar);
+  pintar();
+}
+
 function presentacionesDe(sku) {
   const p = productos.find((x) => x.sku === sku);
-  return (p?.presentaciones || []).filter((x) => (x.unidades ?? 0) > 0);
+  const unidad = { nombre: (p?.unidadBase || 'Unidad'), unidades: 1 };
+  const otras = (p?.presentaciones || []).filter((x) => (x.unidades ?? 0) > 1);
+  return [unidad, ...otras];
 }
 
 function ponerAlgo(pantalla, u, yo) {
@@ -151,6 +181,7 @@ function ponerAlgo(pantalla, u, yo) {
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
 
   const sku = tapa.querySelector('#sku');
+  mostrarLoEntendido(tapa);
   const pres = tapa.querySelector('#presentacion');
   sku.oninput = () => {
     const lista = presentacionesDe(sku.value.trim());
@@ -165,8 +196,8 @@ function ponerAlgo(pantalla, u, yo) {
       const codigo = sku.value.trim();
       const prod = productos.find((x) => x.sku === codigo);
       if (!prod) throw new Error(`No conozco el producto ${codigo}. Escaneá su código de barras o fijate el SKU.`);
-      const bultos = Number(tapa.querySelector('#cantidad').value);
       const porBulto = Number(pres.value) || 1;
+      const bultos = exigirCantidad(tapa.querySelector('#cantidad').value, porBulto > 1 ? 'UN' : prod.unidadBase);
       const desde = tapa.querySelector('#desde').value.trim();
 
       registrarMovimiento({
@@ -204,10 +235,11 @@ function sacarDeAhi(pantalla, u, e) {
     <button id="guardar" class="boton ancho">Sacarlo</button>
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
 
+  mostrarLoEntendido(tapa, productos.find((x) => x.sku === e.sku)?.unidadBase || 'UN');
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
   tapa.querySelector('#guardar').onclick = () => {
     try {
-      const cuantos = Number(tapa.querySelector('#cantidad').value);
+      const cuantos = exigirCantidad(tapa.querySelector('#cantidad').value, productos.find((x) => x.sku === e.sku)?.unidadBase || 'UN');
       const hacia = tapa.querySelector('#hacia').value.trim();
       const motivo = tapa.querySelector('#motivo').value;
       if (cuantos > e.cantidad) throw new Error(`Acá hay ${numero(e.cantidad)}. No se puede sacar más de lo que hay.`);
@@ -283,11 +315,16 @@ function subirAca(pantalla, p) {
       <input id="desde" list="todas-las-posiciones" placeholder="Vacío si recién entra" autocomplete="off">
     </label>
     <datalist id="todas-las-posiciones">${ubicaciones.map((x) => `<option value="${esc(x.codigo)}">${esc(x.zona || '')}</option>`).join('')}</datalist>
+    ${MODULOS.lotes ? `<div class="dos">
+      <label class="campo"><span>Lote</span><input id="lote" placeholder="Si no tiene, dejalo vacío" autocomplete="off"></label>
+      <label class="campo"><span>Vence</span><input id="vence" type="date"></label>
+    </div>` : ''}
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Subirlo</button>
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
 
   const sku = tapa.querySelector('#sku');
+  mostrarLoEntendido(tapa);
   const pres = tapa.querySelector('#presentacion');
   sku.oninput = () => {
     const lista = presentacionesDe(sku.value.trim());
@@ -301,14 +338,20 @@ function subirAca(pantalla, p) {
     try {
       const prod = productos.find((x) => x.sku === sku.value.trim());
       if (!prod) throw new Error(`No conozco el producto ${sku.value.trim()}.`);
-      const bultos = Number(tapa.querySelector('#cantidad').value);
       const porBulto = Number(pres.value) || 1;
-      await subirAlPallet(p.palletId, {
+      const bultos = exigirCantidad(tapa.querySelector('#cantidad').value, porBulto > 1 ? 'UN' : prod.unidadBase);
+      const deDonde = tapa.querySelector('#desde').value.trim();
+      const elLote = tapa.querySelector('#lote')?.value.trim() || null;
+      const vence = tapa.querySelector('#vence')?.value || null;
+      await subirAlPallet({
+        palletId: p.palletId,
         sku: prod.sku,
         cantidad: bultos * porBulto,
         bultos,
         presentacion: porBulto > 1 ? `x${porBulto}` : null,
-        desde: tapa.querySelector('#desde').value.trim() || null
+        loteId: loteDe({ sku: prod.sku, lote: elLote, vencimiento: vence }),
+        vencimiento: vence || null,
+        desde: deDonde ? { ubicacion: deDonde, palletId: SIN_PALLET } : null
       });
       tapa.remove();
       refrescar(pantalla, p.palletId);
@@ -329,12 +372,14 @@ function bajarDeAca(pantalla, p, e) {
     <button id="guardar" class="boton ancho">Bajarlo</button>
     <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
 
+  mostrarLoEntendido(tapa, productos.find((x) => x.sku === e.sku)?.unidadBase || 'UN');
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
   tapa.querySelector('#guardar').onclick = async () => {
     try {
-      await bajarDelPallet(p.palletId, {
-        sku: e.sku, loteId: e.loteId,
-        cantidad: Number(tapa.querySelector('#cantidad').value),
+      await bajarDelPallet({
+        palletId: p.palletId,
+        sku: e.sku, loteId: e.loteId, vencimiento: e.vencimiento ?? null,
+        cantidad: exigirCantidad(tapa.querySelector('#cantidad').value, productos.find((x) => x.sku === e.sku)?.unidadBase || 'UN'),
         hacia: tapa.querySelector('#hacia').value.trim() || p.ubicacion
       });
       tapa.remove();
@@ -359,7 +404,7 @@ function moverPallet(pantalla, p) {
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
   tapa.querySelector('#guardar').onclick = async () => {
     try {
-      await ubicarPallet(p.palletId, tapa.querySelector('#ubicacion').value.trim());
+      await ubicarPallet({ palletId: p.palletId, ubicacion: tapa.querySelector('#ubicacion').value.trim() });
       tapa.remove();
       refrescar(pantalla, p.palletId);
     } catch (e) { avisar(tapa.querySelector('#dicho'), e.message, 'malo'); }
@@ -381,7 +426,7 @@ function desarmarAca(pantalla, p) {
   tapa.querySelector('#cerrar').onclick = () => tapa.remove();
   tapa.querySelector('#guardar').onclick = async () => {
     try {
-      await desarmarPallet(p.palletId, { hacia: tapa.querySelector('#hacia').value.trim() || p.ubicacion });
+      await desarmarPallet({ palletId: p.palletId, hacia: tapa.querySelector('#hacia').value.trim() || p.ubicacion });
       tapa.remove();
       refrescar(pantalla, p.palletId);
     } catch (e) { avisar(tapa.querySelector('#dicho'), e.message, 'malo'); }

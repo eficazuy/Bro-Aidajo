@@ -26,7 +26,7 @@ import {
   runTransaction, serverTimestamp, increment, writeLote
 } from './nube.js';
 import { quienSoy } from './sesion.js';
-import { existencias, registrarMovimiento, llaveDeExistencia, SIN_PALLET, SIN_LOTE } from './stock.js';
+import { existencias, registrarMovimiento, llaveDeExistencia, sePuedeVender, mandarLote, SIN_PALLET, SIN_LOTE } from './stock.js';
 import { listarUbicaciones } from './maestros.js';
 import { traerCliente } from './clientes.js';
 
@@ -273,15 +273,15 @@ const vencePrimero = (a, b) => {
  * Y NO SE SUGIERE NADA DE LA ZONA DE SALIDA: lo que está en el muelle ya es de
  * otro pedido. Sugerirlo sería mandar a dos personas a buscar lo mismo.
  */
-export function sugerirDe(hay, { sku, cantidad, ubicaciones = [] }) {
-  const dondeEsta = (u) => ubicaciones.find((x) => x.codigo === u) || {};
-  const esSalida = (u) => String(dondeEsta(u).tipo || '').toLowerCase() === 'muelle';
+export function sugerirDe(hay, { sku, cantidad, ubicaciones = [], diasMinimos = 0 }) {
+  const dondeEsta = (u) => ubicaciones.find((x) => x.codigo === u) || null;
 
+  // La misma pregunta que hace el picking y que hace el disponible del
+  // vendedor: `sePuedeVender`. Tres respuestas distintas era lo que dejaba
+  // sugerir cuarentena, posiciones bloqueadas y lotes vencidos.
   const sirven = hay
     .filter((e) => e.sku === sku)
-    .filter((e) => (e.cantidad || 0) - (e.reservado || 0) > 0)
-    .filter((e) => !e.estado || e.estado === 'disponible')
-    .filter((e) => !esSalida(e.ubicacion));
+    .filter((e) => sePuedeVender(e, dondeEsta(e.ubicacion), { diasMinimos }).puede);
 
   const enteros = sirven.filter((e) => e.palletId && e.palletId !== SIN_PALLET
     && (e.cantidad - (e.reservado || 0)) === cantidad);
@@ -292,8 +292,8 @@ export function sugerirDe(hay, { sku, cantidad, ubicaciones = [] }) {
     ...resto.sort((a, b) => {
       const porVencimiento = MODULOS.lotes ? vencePrimero(a, b) : 0;
       if (porVencimiento) return porVencimiento;
-      const sa = dondeEsta(a.ubicacion).secuenciaPicking ?? Infinity;
-      const sb = dondeEsta(b.ubicacion).secuenciaPicking ?? Infinity;
+      const sa = dondeEsta(a.ubicacion)?.secuenciaPicking ?? Infinity;
+      const sb = dondeEsta(b.ubicacion)?.secuenciaPicking ?? Infinity;
       if (sa !== sb) return sa - sb;
       return String(a.ubicacion).localeCompare(String(b.ubicacion));
     })
@@ -308,7 +308,8 @@ export function sugerirDe(hay, { sku, cantidad, ubicaciones = [] }) {
     sugerencias.push({
       ubicacion: e.ubicacion, palletId: e.palletId || SIN_PALLET,
       loteId: e.loteId || SIN_LOTE, cantidad: toma,
-      secuencia: dondeEsta(e.ubicacion).secuenciaPicking ?? null
+      vencimiento: e.vencimiento ?? null,
+      secuencia: dondeEsta(e.ubicacion)?.secuenciaPicking ?? null
     });
     falta -= toma;
   }
@@ -399,17 +400,18 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
   const n = Number(cantidad);
   if (!Number.isFinite(n) || n <= 0) throw new Error('La cantidad tiene que ser mayor que cero.');
 
-  // Lo único que no se acepta nunca: sacar de un lote bloqueado o vencido.
+  // Lo único que no se acepta nunca: sacar de algo que no se puede vender. La
+  // pregunta es la misma que hace la sugerencia, para que no pase que la
+  // plataforma sugiera una posición y después no la acepte, ni al revés.
   const llave = llaveDeExistencia({ ubicacion, palletId, sku, loteId });
   const e = await getDoc(doc(db, 'empresas', EMPRESA.id, 'existencias', llave));
-  if (e.exists()) {
-    const estado = e.data().estado;
-    if (estado && estado !== 'disponible') {
-      throw new Error(`Esa mercadería está ${estado}. De un lote bloqueado o vencido no se prepara un pedido, aunque alcance.`);
-    }
-    if ((e.data().cantidad || 0) < n) {
-      throw new Error(`En ${ubicacion} hay ${e.data().cantidad || 0} y estás sacando ${n}. Anotá lo que de verdad sacaste.`);
-    }
+  if (!e.exists()) throw new Error(`En ${ubicacion} no hay nada de ${sku} con ese lote. Fijate la etiqueta.`);
+  const u = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', ubicacion));
+  const existencia = e.data();
+  const { puede, porque } = sePuedeVender(existencia, u.exists() ? { codigo: ubicacion, ...u.data() } : null);
+  if (!puede) throw new Error(`${porque} De ahí no se prepara un pedido, aunque alcance.`);
+  if ((existencia.cantidad || 0) < n) {
+    throw new Error(`En ${ubicacion} hay ${existencia.cantidad || 0} y estás sacando ${n}. Anotá lo que de verdad sacaste.`);
   }
 
   // DE DÓNDE SE SUELTA LA RESERVA. Lo que el Bro saca no siempre estaba
@@ -447,6 +449,9 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
     sku,
     cantidad: n,
     loteId,
+    // La fecha viaja con la mercadería. Sin esto, lo que se prepara llega a la
+    // zona de salida sin vencimiento y el control de salida no puede mirarlo.
+    vencimiento: existencia.vencimiento ?? null,
     desde: { ubicacion, palletId },
     hacia: { ubicacion: pedido.ubicacionDeSalida, palletId: SIN_PALLET },
     ref: { pedidoId },
@@ -458,7 +463,12 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
     // Se anota lo que sacó, no lo que se le sugirió. Si el lote no es el
     // sugerido se acepta y queda anotado, en vez de discutirle a alguien que
     // está mirando el rack y tiene el pallet sugerido atrás de otro.
-    tomado: [...(antes.tomado || []), { ubicacion, palletId, loteId, cantidad: n, movimiento: clave, quien: firma() }],
+    tomado: [...(antes.tomado || []), {
+      ubicacion, palletId, loteId, cantidad: n, movimiento: clave, quien: firma(),
+      // La fecha de lo que de verdad se sacó, para que el despacho y el remito
+      // la lleven sin tener que ir a buscarla a una existencia que ya cambió.
+      vencimiento: existencia.vencimiento ?? null
+    }],
     cantidadPreparada: increment(n),
     tocado: serverTimestamp()
   });
@@ -517,6 +527,12 @@ export async function despachar(id, { transporte = null } = {}) {
   const lineas = (await lineasDelPedido(id)).filter((l) => (l.cantidadPreparada || 0) > 0);
   if (!lineas.length) throw new Error('No hay nada preparado para despachar.');
 
+  // UN PEDIDO SALE UNA SOLA VEZ. El camión se va una vez, así que el despacho
+  // es un solo acto: los movimientos y el cambio de estado van en la misma
+  // tanda, y cada movimiento lleva su nombre ya escrito -DESP-PE-0007-CER-473
+  // más el lote-. Si la red estaba mala y el encargado tocó dos veces, el
+  // segundo choca contra el primero y no sale nada de más.
+  const lote = writeLote(db);
   for (const l of lineas) {
     // Sale de la zona de salida, que es donde el Bro lo dejó. El lote se
     // mantiene por línea tomada, para que la trazabilidad llegue hasta el
@@ -524,26 +540,35 @@ export async function despachar(id, { transporte = null } = {}) {
     const porLote = new Map();
     for (const t of l.tomado || []) porLote.set(t.loteId || SIN_LOTE, (porLote.get(t.loteId || SIN_LOTE) || 0) + t.cantidad);
     if (!porLote.size) porLote.set(SIN_LOTE, l.cantidadPreparada);
+    const fechaDe = new Map((l.tomado || []).filter((t) => t.vencimiento).map((t) => [t.loteId || SIN_LOTE, t.vencimiento]));
     for (const [loteId, cantidad] of porLote) {
       registrarMovimiento({
         tipo: 'despacho',
         sku: l.sku,
         cantidad,
         loteId,
+        vencimiento: fechaDe.get(loteId) || null,
         desde: { ubicacion: pedido.ubicacionDeSalida, palletId: SIN_PALLET },
         motivo: null,
-        ref: { pedidoId: id, clienteId: pedido.clienteId }
+        ref: { pedidoId: id, clienteId: pedido.clienteId },
+        clave: `DESP-${id}-${l.sku}-${loteId}`.replaceAll('/', '-').slice(0, 1400),
+        lote
       });
     }
   }
 
-  await updateDoc(cual(id), {
+  lote.update(cual(id), {
     estado: 'despachado',
     transporte: transporte || null,
     despachadoPor: firma(),
     despachadoEl: serverTimestamp(),
     tocado: serverTimestamp()
   });
+  await mandarLote(lote, (e) => (
+    /permission|PERMISSION_DENIED|already exists|insufficient/i.test(String(e?.message || e))
+      ? new Error('Este pedido ya se despachó. No salió dos veces.')
+      : e
+  ));
   return { lineas: lineas.length };
 }
 
@@ -580,9 +605,14 @@ export async function cancelarPedido(id, { motivo = null } = {}) {
  */
 export async function disponiblePorProducto() {
   const hay = await existencias();
+  const ubicaciones = await listarUbicaciones();
+  const dondeEsta = (u) => ubicaciones.find((x) => x.codigo === u) || null;
   const mapa = new Map();
   for (const e of hay) {
-    if (e.estado && e.estado !== 'disponible') continue;
+    // Lo que el vendedor ve prometible tiene que ser lo mismo que el depósito
+    // puede sacar. Si acá entraba cuarentena o un lote vencido, el vendedor
+    // prometía mercadería que después no salía.
+    if (!sePuedeVender(e, dondeEsta(e.ubicacion)).puede) continue;
     const libre = (e.cantidad || 0) - (e.reservado || 0);
     mapa.set(e.sku, (mapa.get(e.sku) || 0) + Math.max(0, libre));
   }

@@ -1,5 +1,6 @@
 // Lo que hay, dónde está, y lo que se puede hacer con eso.
 
+import { leerCantidad, exigirCantidad } from './numeros.js';
 import { MODULOS } from './nube.js';
 import { listarProductos, listarUbicaciones, hayLugar } from './maestros.js';
 import {
@@ -142,7 +143,7 @@ function cargarMercaderia(donde) {
   const contar = () => {
     const p = productoElegido();
     const pres = p?.presentaciones?.[Number(tapa.querySelector('#presentacion').value || 0)];
-    const n = Number(v('cantidad'));
+    const n = leerCantidad(v('cantidad'), 'UN').cantidad;
     const cuenta = tapa.querySelector('#cuenta');
     if (!p || !n || !pres) { cuenta.textContent = ''; return; }
     if (pres.esBase || !pres.unidades) {
@@ -168,7 +169,7 @@ function cargarMercaderia(donde) {
         throw new Error(`La posición ${ubicacion || '(vacía)'} no existe. Una posición no se inventa acá: se carga en el maestro.`);
       }
       const pres = p.presentaciones?.[Number(tapa.querySelector('#presentacion').value || 0)] || { nombre: 'Unidad', unidades: 1 };
-      const bultos = Number(v('cantidad'));
+      const bultos = exigirCantidad(v('cantidad'), 'UN');
       const cantidad = bultos * (pres.unidades || 1);
 
       // NO SE ESPERA AL SERVIDOR. Apenas entró en la cola del teléfono ya está
@@ -227,7 +228,7 @@ function mover(e, donde) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
-      const cantidad = Number(v('cantidad'));
+      const cantidad = exigirCantidad(v('cantidad'), 'UN');
       const ubicacion = exigir(tapa.querySelector('#ubicacion'), 'la posición');
       if (!ubicaciones.some((u) => u.codigo === ubicacion)) throw new Error(`La posición ${ubicacion || '(vacía)'} no existe.`);
       await sacarDeAhi({ ...e, cantidad });
@@ -277,7 +278,7 @@ function ajustar(e, donde) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
-      const hay = Number(tapa.querySelector('#cantidad').value.trim());
+      const hay = leerCantidad(tapa.querySelector('#cantidad').value, 'UN').cantidad;
       if (!Number.isFinite(hay) || hay < 0) throw new Error('Poné cuántos hay de verdad.');
       const diferencia = hay - e.cantidad;
       if (!diferencia) throw new Error('No hay nada que ajustar: ese es el número que ya figura.');

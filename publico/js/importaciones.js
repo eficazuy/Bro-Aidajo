@@ -18,7 +18,7 @@ import {
   serverTimestamp, writeLote
 } from './nube.js';
 import { quienSoy } from './sesion.js';
-import { registrarMovimiento, loteDe, SIN_PALLET } from './stock.js';
+import { registrarMovimiento, loteDe, mandarLote, SIN_PALLET } from './stock.js';
 
 export const TIPOS_DE_CARGA = ['importación', 'compra local', 'devolución', 'transferencia'];
 
@@ -277,6 +277,14 @@ export async function ingresarAlStock(id, { ubicacion, palletId = null }) {
   if (!u.exists()) throw new Error(`La posición ${ubicacion} no existe.`);
 
   const todas = await lineas(id);
+
+  // UNA CARGA ENTRA UNA SOLA VEZ, aunque se toque el botón dos veces con mala
+  // red. Todo va en una sola tanda -los movimientos, las existencias y el
+  // estado de la carga- y cada movimiento lleva su nombre ya escrito:
+  // ING-I-0001-CER-473. El segundo toque choca contra el primero y la base lo
+  // rechaza, porque un movimiento no se puede pisar. Antes la clave era al
+  // azar: dos toques eran dos movimientos y entraba el doble de mercadería.
+  const lote = writeLote(db);
   let entraron = 0;
   for (const l of todas) {
     if (!l.cantidadContada) continue;   // lo que no llegó, no entra
@@ -289,17 +297,24 @@ export async function ingresarAlStock(id, { ubicacion, palletId = null }) {
       presentacion: l.presentacion,
       bultos: l.unidadesPorPresentacion ? l.cantidadContada / l.unidadesPorPresentacion : null,
       hacia: { ubicacion, palletId: palletId || SIN_PALLET },
-      ref: { importacionId: id }
+      ref: { importacionId: id },
+      clave: `ING-${id}-${l.sku}`.replaceAll('/', '-').slice(0, 1400),
+      lote
     });
     entraron++;
   }
 
-  await updateDoc(cual(id), {
+  lote.update(cual(id), {
     estado: 'ingresada',
     ingresadaPor: firma(),
     ingresadaEl: serverTimestamp(),
     tocado: serverTimestamp()
   });
+  await mandarLote(lote, (e) => (
+    /permission|PERMISSION_DENIED|already exists|insufficient/i.test(String(e?.message || e))
+      ? new Error('Esta carga ya se ingresó al stock. No entró dos veces.')
+      : e
+  ));
   return entraron;
 }
 

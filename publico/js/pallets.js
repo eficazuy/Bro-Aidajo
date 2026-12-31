@@ -17,9 +17,20 @@ import {
   runTransaction, serverTimestamp, increment, writeLote
 } from './nube.js';
 import { quienSoy } from './sesion.js';
-import { existencias, registrarMovimiento, llaveDeExistencia, SIN_PALLET } from './stock.js';
+import { existencias, registrarMovimiento, llaveDeExistencia, hayDondeSacar, mandarLote, SIN_PALLET } from './stock.js';
 
 export const TIPOS_DE_TARIMA = ['chep', 'blanco', 'propio'];
+
+/**
+ * Cuando la base rechaza el movimiento del pallet, casi siempre es porque otro
+ * llegó primero. Decirlo así, y no con el error crudo de Firestore, es la
+ * diferencia entre volver a intentar y quedarse mirando la pantalla.
+ */
+function seAdelantoOtro(e, palletId) {
+  const porLaVersion = /permission|PERMISSION_DENIED|insufficient/i.test(String(e?.message || e));
+  if (!porLaVersion) return e;
+  return new Error(`Alguien movió ${palletId} antes que vos y tu movimiento no entró. Escaneá la etiqueta de nuevo para ver dónde está ahora.`);
+}
 
 const firma = () => {
   const yo = quienSoy.cache;
@@ -60,9 +71,14 @@ export async function armarPallet({ ubicacion, tipoTarima = null, importacionId 
   const palletId = codigoDePallet(numero);
   const quien = firma();
 
-  await setDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
+  const lote = writeLote(db);
+  lote.set(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
     codigo: palletId,
     numero,
+    // La versión del pallet. Sube de a uno en cada movimiento, y la regla de
+    // la base sólo acepta la siguiente: dos personas que lo mueven a la vez
+    // -aunque las dos hayan trabajado sin señal- no pueden ganar las dos.
+    version: 1,
     depositoId: EMPRESA.deposito,
     ubicacion,
     estado: 'abierto',
@@ -79,15 +95,29 @@ export async function armarPallet({ ubicacion, tipoTarima = null, importacionId 
     unidades: 0,
     tocado: serverTimestamp()
   });
-  await ocupar(ubicacion, +1);
+  ocuparEn(lote, ubicacion, +1);
+  await mandarLote(lote);
   return { palletId, numero, ubicacion };
 }
 
 /** Cuántos pallets hay en una posición. Es lo que dice si todavía entra otro. */
-async function ocupar(ubicacion, cuantos) {
-  await updateDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', ubicacion), {
+function ocuparEn(lote, ubicacion, cuantos) {
+  if (!ubicacion) return;
+  lote.set(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', ubicacion), {
     ocupados: increment(cuantos), tocado: serverTimestamp()
-  });
+  }, { merge: true });
+}
+
+/**
+ * Un pallet con demasiadas líneas no entra en una sola tanda, y moverlo en dos
+ * sería justo lo que acabamos de sacar: la mitad movida y la mitad no. Se
+ * frena con un mensaje que dice qué hacer.
+ */
+const TOPE_DE_LINEAS = 150;
+function noSeaTanGrande(lineas, que) {
+  if (lineas.length > TOPE_DE_LINEAS) {
+    throw new Error(`Este pallet tiene ${lineas.length} líneas distintas y ${que} tiene que ser un solo acto. Bajá una parte a una posición y después seguí.`);
+  }
 }
 
 export async function hayLugarPara(ubicacion) {
@@ -108,13 +138,29 @@ export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimien
   if (p.estado === 'liberado') throw new Error(`${palletId} está desarmado. Armá uno nuevo: el número no se reusa.`);
   if (p.estado === 'cerrado') throw new Error(`${palletId} está cerrado. Si le vas a seguir cargando, abrilo primero.`);
 
+  // LO QUE NO ESTÁ, NO SE SUBE. Validar esto en la pantalla no alcanzaba: se
+  // pudo subir 50 unidades desde una posición vacía y la posición quedó en
+  // -50. Con señal se frena de entrada; sin señal, contra lo último que el
+  // teléfono tenga guardado, que es lo mismo que ve la persona.
+  if (desde) {
+    const u = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', desde.ubicacion));
+    if (!u.exists() && !u.metadata?.fromCache) throw new Error(`La posición ${desde.ubicacion} no existe. Fijate la etiqueta.`);
+    const { alcanza, tiene, miro } = await hayDondeSacar({
+      ubicacion: desde.ubicacion, palletId: desde.palletId || SIN_PALLET, sku, loteId, cantidad
+    });
+    if (miro && !alcanza) throw new Error(`En ${desde.ubicacion} hay ${tiene} y estás subiendo ${cantidad}.`);
+  }
+
+  const lote = writeLote(db);
   const movimiento = registrarMovimiento({
     tipo: desde ? 'armado' : 'recepcion',
     sku, cantidad, loteId, vencimiento, presentacion, bultos,
     desde: desde ? { ubicacion: desde.ubicacion, palletId: desde.palletId || SIN_PALLET } : null,
-    hacia: { ubicacion: p.ubicacion, palletId }
+    hacia: { ubicacion: p.ubicacion, palletId },
+    lote
   });
-  await resumir(palletId, +cantidad);
+  resumirEn(lote, palletId, +cantidad, p.version);
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
   return movimiento;
 }
 
@@ -122,20 +168,28 @@ export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimien
 export async function bajarDelPallet({ palletId, sku, cantidad, loteId, vencimiento = null, hacia }) {
   const p = await traerPallet(palletId);
   if (!hacia) throw new Error('¿A qué posición lo bajás?');
+  const u = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', hacia));
+  if (!u.exists() && !u.metadata?.fromCache) throw new Error(`La posición ${hacia} no existe. Fijate la etiqueta.`);
+  const { alcanza, tiene, miro } = await hayDondeSacar({ ubicacion: p.ubicacion, palletId, sku, loteId, cantidad });
+  if (miro && !alcanza) throw new Error(`Arriba de ${palletId} hay ${tiene} y estás bajando ${cantidad}.`);
+
+  const lote = writeLote(db);
   const movimiento = registrarMovimiento({
     tipo: 'desarme',
     sku, cantidad, loteId, vencimiento,
     desde: { ubicacion: p.ubicacion, palletId },
-    hacia: { ubicacion: hacia, palletId: SIN_PALLET }
+    hacia: { ubicacion: hacia, palletId: SIN_PALLET },
+    lote
   });
-  await resumir(palletId, -cantidad);
+  resumirEn(lote, palletId, -cantidad, p.version);
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
   return movimiento;
 }
 
-async function resumir(palletId, delta) {
-  await updateDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
-    unidades: increment(delta), tocado: serverTimestamp()
-  });
+function resumirEn(lote, palletId, delta, version) {
+  const campos = { unidades: increment(delta), tocado: serverTimestamp() };
+  if (Number.isFinite(version)) campos.version = version + 1;
+  lote.set(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), campos, { merge: true });
 }
 
 // ------------------------------------------------------------------- ubicar
@@ -152,20 +206,30 @@ export async function ubicarPallet({ palletId, ubicacion }) {
   if (!entra) throw new Error(porque);
 
   const lineas = await loQueTiene(palletId);
+  noSeaTanGrande(lineas, 'moverlo');
+
+  // MOVER UN PALLET ES UN SOLO ACTO. Antes era una escritura por línea, más el
+  // pallet, más las dos posiciones, cada una esperando al servidor: dos
+  // personas moviéndolo a la vez dejaban el origen en negativo y la mercadería
+  // en los dos destinos. Ahora entra todo junto o no entra nada, y la versión
+  // del pallet hace que la segunda se rechace entera.
+  const lote = writeLote(db);
   for (const e of lineas) {
     registrarMovimiento({
       tipo: 'ubicacion',
       sku: e.sku, cantidad: e.cantidad, loteId: e.loteId, vencimiento: e.vencimiento ?? null,
       desde: { ubicacion: p.ubicacion, palletId },
-      hacia: { ubicacion, palletId }
+      hacia: { ubicacion, palletId },
+      lote
     });
   }
-
-  await updateDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
-    ubicacion, tocado: serverTimestamp()
-  });
-  if (p.ubicacion) await ocupar(p.ubicacion, -1);
-  await ocupar(ubicacion, +1);
+  lote.set(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
+    ubicacion, tocado: serverTimestamp(),
+    ...(Number.isFinite(p.version) ? { version: p.version + 1 } : {})
+  }, { merge: true });
+  ocuparEn(lote, p.ubicacion, -1);
+  ocuparEn(lote, ubicacion, +1);
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
   return lineas.length;
 }
 
@@ -180,25 +244,29 @@ export async function desarmarPallet({ palletId, hacia }) {
   if (p.estado === 'liberado') throw new Error(`${palletId} ya estaba desarmado.`);
   const destino = hacia || p.ubicacion;
   const lineas = await loQueTiene(palletId);
+  noSeaTanGrande(lineas, 'desarmarlo');
 
+  const lote = writeLote(db);
   for (const e of lineas) {
     registrarMovimiento({
       tipo: 'desarme',
       sku: e.sku, cantidad: e.cantidad, loteId: e.loteId, vencimiento: e.vencimiento ?? null,
       desde: { ubicacion: p.ubicacion, palletId },
-      hacia: { ubicacion: destino, palletId: SIN_PALLET }
+      hacia: { ubicacion: destino, palletId: SIN_PALLET },
+      lote
     });
   }
-
-  await updateDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
+  lote.set(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
     estado: 'liberado',
     ubicacion: null,
     unidades: 0,
     desarmadoPor: firma(),
     desarmadoEl: serverTimestamp(),
-    tocado: serverTimestamp()
-  });
-  if (p.ubicacion) await ocupar(p.ubicacion, -1);
+    tocado: serverTimestamp(),
+    ...(Number.isFinite(p.version) ? { version: p.version + 1 } : {})
+  }, { merge: true });
+  ocuparEn(lote, p.ubicacion, -1);
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
   return lineas.length;
 }
 
@@ -222,8 +290,10 @@ export async function borrarPallet(palletId) {
   if (lineas.length) {
     throw new Error(`${palletId} tiene mercadería arriba. Bajala o desarmalo: un pallet con carga no se borra, se desarma y queda en el libro.`);
   }
-  if (p.ubicacion) await ocupar(p.ubicacion, -1);
-  await deleteDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId));
+  const lote = writeLote(db);
+  ocuparEn(lote, p.ubicacion, -1);
+  lote.delete(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId));
+  await mandarLote(lote);
 }
 
 /** La tarima se corrige sin tocar nada más: es un dato del pallet, no un hecho del depósito. */

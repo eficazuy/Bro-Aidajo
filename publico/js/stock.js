@@ -97,7 +97,7 @@ const avisarTrabajo = (mov) => mirones.forEach((f) => { try { f(mov); } catch { 
 export function registrarMovimiento({
   tipo, sku, cantidad, loteId = SIN_LOTE, desde = null, hacia = null,
   presentacion = null, bultos = null, motivo = null, vencimiento = null, ref = null,
-  liberaReserva = false
+  liberaReserva = false, clave: claveDada = null, lote: loteDeAfuera = null
 }) {
   const verbo = TIPOS[tipo];
   if (!verbo) throw new Error(`No existe el movimiento "${tipo}".`);
@@ -115,7 +115,14 @@ export function registrarMovimiento({
   // La clave la genera el teléfono y ES el nombre del documento. Si la señal se
   // corta y el movimiento se sube dos veces, el segundo choca contra el primero
   // y la base lo rechaza, en vez de duplicar el stock.
-  const clave = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+  //
+  // CUANDO EL HECHO ES ÚNICO, LA CLAVE TAMBIÉN. Despachar el pedido PE-0007 o
+  // ingresar la carga I-0001 pasa UNA sola vez, así que esos movimientos
+  // llegan con su nombre ya escrito -DESP-PE-0007-CER-473-LOTE o
+  // ING-I-0001-CER-473- y el segundo toque choca contra el primero en la base,
+  // que no deja pisar un movimiento. Con una clave al azar, dos toques eran
+  // dos movimientos y la mercadería entraba dos veces.
+  const clave = claveDada || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 
   const movimiento = {
     tipo,
@@ -132,25 +139,41 @@ export function registrarMovimiento({
     cuando: serverTimestamp(),
     ref,
     clave,
+    // El vencimiento del lote que se movió. Va en el movimiento y no sólo en la
+    // existencia porque el libro tiene que poder contestar, dentro de dos años,
+    // con qué fecha salió cada lote: la existencia de hoy ya no lo sabe.
+    vencimiento: vencimiento ?? null,
     depositoId: EMPRESA.deposito
   };
 
-  const lote = writeLote(db);
+  // El lote de escritura puede venir de afuera: así MOVER UN PALLET ENTERO es
+  // un solo acto -todos sus movimientos, sus existencias, el pallet y la
+  // ocupación de las dos posiciones-, y no una fila de escrituras sueltas que
+  // se pueden cortar por la mitad.
+  const lote = loteDeAfuera || writeLote(db);
   lote.set(doc(db, 'empresas', EMPRESA.id, 'movimientos', clave), movimiento);
 
   const tocar = (donde, signo) => {
     const llave = llaveDeExistencia({ ...donde, sku, loteId });
-    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llave), {
+    const campos = {
       depositoId: EMPRESA.deposito,
       ubicacion: donde.ubicacion,
       palletId: donde.palletId || SIN_PALLET,
       sku,
       loteId,
       cantidad: increment(signo * c),
-      vencimiento: vencimiento ?? null,
-      estado: 'disponible',
       actualizado: serverTimestamp()
-    }, { merge: true });
+    };
+    // LO QUE NO SE DIJO, NO SE ESCRIBE.
+    //
+    // Antes cada movimiento escribía `vencimiento: null` y `estado:
+    // 'disponible'`, vinieran o no. Entonces sacar 10 de un lote de 100 con
+    // fecha le borraba la fecha a las 90 que quedaban, y ese lote se iba al
+    // final de la fila del FEFO: se vendía primero el que vence después, que
+    // es exactamente lo contrario de para lo que existe el FEFO. Y un lote
+    // bloqueado a mano se destrababa solo porque alguien le sacó una unidad.
+    if (vencimiento !== null && vencimiento !== undefined) campos.vencimiento = vencimiento;
+    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llave), campos, { merge: true });
   };
   if (verbo.resta && desde) tocar(desde, -1);
   if (verbo.suma && hacia) tocar(hacia, +1);
@@ -178,12 +201,34 @@ export function registrarMovimiento({
 
   avisarTrabajo(movimiento);
 
+  // Si el lote vino de afuera, el que lo armó decide cuándo se manda: lo suyo
+  // es un solo acto y no una escritura por línea.
+  if (loteDeAfuera) return { clave, movimiento, promesa: null };
+
   const promesa = lote.commit().catch((e) => {
     avisarFalla(e, movimiento);
     throw e;
   });
 
   return { clave, movimiento, promesa };
+}
+
+/**
+ * MANDAR UNA TANDA SIN DEJAR A NADIE ESPERANDO.
+ *
+ * Con señal se espera la respuesta, porque así el error -"alguien lo movió
+ * antes que vos"- se puede mostrar en el momento, que es cuando sirve. SIN
+ * SEÑAL NO SE ESPERA NADA: la escritura ya quedó aplicada en el teléfono y
+ * Firestore la manda cuando vuelva la red. Esperarla dejaría al Bro mirando
+ * una pantalla trabada en el fondo del depósito, que es justo lo que este
+ * proyecto no hace.
+ */
+export async function mandarLote(lote, traducir = (e) => e) {
+  const promesa = lote.commit().catch((e) => { throw traducir(e); });
+  const hayRed = typeof navigator === 'undefined' || navigator.onLine !== false;
+  if (hayRed) await promesa;
+  else promesa.catch(() => { /* el aviso de falla ya lo da el motor */ });
+  return { promesa };
 }
 
 // ------------------------------------------------------------ lo que frena
@@ -196,7 +241,62 @@ export async function hayDondeSacar({ ubicacion, palletId, sku, loteId, cantidad
   const llave = llaveDeExistencia({ ubicacion, palletId, sku, loteId });
   const d = await getDoc(doc(db, 'empresas', EMPRESA.id, 'existencias', llave));
   const tiene = d.exists() ? (d.data().cantidad || 0) : 0;
-  return { alcanza: tiene >= cantidad, tiene };
+  // NO ES LO MISMO "ACÁ NO HAY NADA" QUE "NO PUDE MIRAR".
+  //
+  // Sin señal -o en los primeros segundos después de abrir la pantalla, que es
+  // lo mismo- el teléfono contesta con lo que tiene guardado. Si de esa
+  // posición no tiene nada guardado, la respuesta honesta no es "hay 0": es
+  // que no se sabe. Decirle "hay 0" al Bro que está parado frente al rack
+  // mirando la mercadería es mentirle, y encima lo deja sin poder trabajar.
+  //
+  // Cuando no se pudo mirar se lo deja seguir: el movimiento queda en el libro
+  // firmado por él, y el libro es el que manda. Cuando sí se pudo mirar, se
+  // frena de entrada.
+  const miro = d.exists() || !d.metadata?.fromCache;
+  return { alcanza: tiene >= cantidad, tiene, miro };
+}
+
+/**
+ * ¿ESTO SE PUEDE VENDER? UNA SOLA RESPUESTA, EN UN SOLO LUGAR.
+ *
+ * Antes cada pantalla tenía la suya, y ninguna era igual: la sugerencia miraba
+ * sólo el estado, el picking miraba el estado y la cantidad, y el disponible
+ * del vendedor miraba otra cosa. Así es como se sugirió preparar un lote
+ * vencido en 2020 guardado en cuarentena. Ahora preguntan todos lo mismo acá.
+ *
+ * Qué frena, y por qué:
+ * - El estado del lote. Bloqueado o en revisión no se vende, aunque alcance.
+ * - La fecha. Un lote vencido no sale, y tampoco uno al que le quedan menos
+ *   días de los que la empresa exige para despachar: llega al cliente vencido
+ *   o casi, y eso vuelve como devolución.
+ * - Dónde está. Cuarentena no se vende: por algo está ahí. Una posición
+ *   bloqueada tampoco se toca. Y la zona de salida ya es mercadería preparada
+ *   para otro pedido: sacar de ahí es robarle a un pedido para armar otro.
+ * - Que quede algo libre después de lo reservado.
+ *
+ * `ubicacion` es el documento de la posición, no su nombre. Si no se pasa, no
+ * se inventa nada: se contesta por lo que sí se sabe.
+ */
+export function sePuedeVender(e, ubicacion = null, { diasMinimos = 0, hoy = new Date() } = {}) {
+  if (!e) return { puede: false, porque: 'No existe esa mercadería.' };
+  if ((e.cantidad || 0) - (e.reservado || 0) <= 0) return { puede: false, porque: 'No queda nada libre: está todo reservado.' };
+  if (e.estado && e.estado !== 'disponible') return { puede: false, porque: `Está ${e.estado}.` };
+
+  if (e.vencimiento) {
+    const vence = new Date(`${String(e.vencimiento).slice(0, 10)}T00:00:00`);
+    const dias = Math.floor((vence - hoy) / 86400000);
+    if (dias < 0) return { puede: false, porque: `Venció el ${String(e.vencimiento).slice(0, 10)}.` };
+    if (diasMinimos && dias < diasMinimos) {
+      return { puede: false, porque: `Le quedan ${dias} días y para despachar se piden ${diasMinimos}.` };
+    }
+  }
+
+  if (ubicacion) {
+    if (ubicacion.estado === 'bloqueada') return { puede: false, porque: `${ubicacion.codigo} está bloqueada.` };
+    if (ubicacion.tipo === 'cuarentena') return { puede: false, porque: `${ubicacion.codigo} es cuarentena: por algo está ahí.` };
+    if (ubicacion.tipo === 'muelle') return { puede: false, porque: `${ubicacion.codigo} es zona de salida: eso ya está preparado.` };
+  }
+  return { puede: true, porque: null };
 }
 
 export async function sacarDeAhi(datos) {
@@ -272,6 +372,35 @@ export async function enNegativo() {
     where('cantidad', '<', 0)
   ));
   return r.docs.map((d) => ({ llave: d.id, ...d.data() }));
+}
+
+/**
+ * LAS QUE PERDIERON LA FECHA. Sólo las lista: no toca ni una.
+ *
+ * Mientras cada movimiento escribía `vencimiento: null` aunque no se lo
+ * hubieran dado, preparar una parte de un lote le borraba la fecha al resto.
+ * Esas existencias quedaron con lote y sin vencimiento, y el FEFO las manda al
+ * final de la fila. Acá se las encuentra para poder mirarlas de a una y
+ * decidir qué fecha tenían, que es un dato del papel del proveedor, no algo
+ * que la plataforma pueda adivinar sola.
+ *
+ * Lo que sigue a esto NO es una corrección automática. Es una lista para
+ * mirar, y después un ajuste firmado por una persona, si corresponde.
+ */
+export async function lasQuePerdieronLaFecha() {
+  const todas = await existencias();
+  const conLote = todas.filter((e) => e.loteId && e.loteId !== SIN_LOTE && !e.vencimiento);
+  // Qué fecha tuvo ese lote la última vez que alguien la dijo, según el libro.
+  const movs = await getDocs(query(collection(db, 'empresas', EMPRESA.id, 'movimientos'), orderBy('cuando', 'desc')));
+  const ultimaFecha = new Map();
+  for (const d of movs.docs) {
+    const m = d.data();
+    if (m.vencimiento && m.loteId && !ultimaFecha.has(m.loteId)) ultimaFecha.set(m.loteId, m.vencimiento);
+  }
+  return conLote.map((e) => ({
+    ...e,
+    fechaQueDiceElLibro: ultimaFecha.get(e.loteId) || null
+  }));
 }
 
 /** Limpieza de las que quedaron en cero. La hace el admin, con señal y a mano. */

@@ -4,6 +4,7 @@
 // parte del camino está cada pedido. Primero lo que espera que alguien haga
 // algo, después lo que ya salió.
 
+import { leerCantidad, exigirCantidad } from './numeros.js';
 import { MODULOS } from './nube.js';
 import { listarClientes } from './clientes.js';
 import { listarProductos } from './maestros.js';
@@ -229,7 +230,7 @@ function agregarLinea(id, tapa, refrescar) {
     const b = hoja2.querySelector('#guardar2');
     b.disabled = true;
     try {
-      await ponerLinea(id, { sku: sku.value.trim(), cantidadPedida: Number(hoja2.querySelector('#cantidad').value) });
+      await ponerLinea(id, { sku: sku.value.trim(), cantidadPedida: exigirCantidad(hoja2.querySelector('#cantidad').value, 'UN') });
       hoja2.remove();
       await refrescar();
     } catch (e) { avisar(hoja2.querySelector('#dicho2'), e.message, 'malo'); b.disabled = false; }

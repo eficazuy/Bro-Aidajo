@@ -1,3 +1,4 @@
+import { leerCantidad } from './numeros.js';
 // Las planillas: leer la del cliente y escribir las nuestras.
 //
 // ESTO YA SE ROMPIÓ UNA VEZ Y CONVIENE SABER CÓMO, porque son los dos errores
@@ -134,11 +135,15 @@ export function enFilas(filas, mapa) {
   });
 }
 
-export function numeroDe(texto) {
+/**
+ * La planilla lee los números con la misma regla que el celular y que los
+ * formularios: `leerCantidad`. Tenía la suya propia, parecida pero no igual, y
+ * dos reglas parecidas es como se termina con una planilla que entiende 1.000
+ * de una manera y una pantalla de otra.
+ */
+export function numeroDe(texto, unidadBase = 'KG') {
   const t = String(texto ?? '').trim();
   if (t === '') return null; // null no es cero: es "no me lo dijeron"
-  // Acepta 1.234,5 y 1,234.5 y 1234.5
-  const limpio = t.replace(/\s/g, '').replace(/\.(?=\d{3}\b)/g, '').replace(',', '.');
-  const n = Number(limpio);
-  return Number.isFinite(n) ? n : null;
+  const { cantidad } = leerCantidad(t, unidadBase);
+  return cantidad;
 }

@@ -1,5 +1,6 @@
 // Los pallets, desde el tablero del admin.
 
+import { leerCantidad, exigirCantidad } from './numeros.js';
 import { MODULOS } from './nube.js';
 import { listarProductos, listarUbicaciones, hayLugar } from './maestros.js';
 import {
@@ -159,7 +160,10 @@ function armar(donde) {
     b.disabled = true;
     try {
       const x = elegido();
-      const bultos = Number(v('cantidad'));
+      // Un pallet se puede armar VACÍO, así que la cantidad se exige sólo si
+      // hay algo que subirle. Exigirla siempre dejaba al encargado sin poder
+      // armar una tarima vacía, con un aviso que no venía al caso.
+      const bultos = v('cantidad').trim() ? exigirCantidad(v('cantidad'), 'UN') : 0;
       // Si eligió producto pero no puso cuántos, se dice ANTES de crear el
       // pallet: si no, queda armado y el aviso parece de otra cosa.
       if (x && !bultos) throw new Error(`¿Cuántos ${esc(x.descripcion)} le subís?`);
@@ -318,7 +322,7 @@ function subir(p, donde) {
       const x = elegido();
       if (!x) throw new Error('Ese producto no está en el maestro.');
       const pres = x.presentaciones?.[Number(tapa.querySelector('#presentacion').value || 0)] || { nombre: 'Unidad', unidades: 1 };
-      const bultos = Number(v('cantidad'));
+      const bultos = exigirCantidad(v('cantidad'), 'UN');
       if (!bultos) throw new Error('¿Cuántos subís?');
       const desde = opcional(tapa.querySelector('#desde'));
 
@@ -361,7 +365,7 @@ function bajar(p, linea, donde) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
-      const cantidad = Number(tapa.querySelector('#cantidad').value.trim());
+      const cantidad = exigirCantidad(tapa.querySelector('#cantidad').value, 'UN');
       if (!cantidad || cantidad > linea.cantidad) throw new Error(`Arriba hay ${linea.cantidad}: no se puede bajar más que eso.`);
       const hacia = exigir(tapa.querySelector('#hacia'), 'a qué posición va');
       if (!ubicaciones.some((u) => u.codigo === hacia)) throw new Error(`La posición ${hacia} no existe.`);

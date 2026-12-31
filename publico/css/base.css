@@ -214,6 +214,9 @@ p { margin: 0; }
 .aviso.bien { border-color: var(--bien); color: var(--bien); }
 
 .al-margen { color: var(--tinta-tenue); font-size: 14px; }
+/* Lo que la plataforma entendió del número que se está escribiendo. Va pegado
+   al campo, en chico, y no grita: sólo tiene que estar. */
+.lo-entendido { margin: 6px 0 0; min-height: 18px; }
 .bajada { color: var(--tinta-suave); margin: 10px 0 28px; max-width: 52ch; }
 
 /* ---------------------------------------------------------------- el QR */

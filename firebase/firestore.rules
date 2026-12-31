@@ -290,7 +290,16 @@ service cloud.firestore {
       }
 
       match /ubicaciones/{codigo} {
-        allow read: if soyDelDeposito(empresa);
+        // EL VENDEDOR LAS LEE, y hay que decir por qué, igual que con las
+        // existencias. Lo que puede prometer no es todo lo que hay: de
+        // cuarentena, de una posición bloqueada y de la zona de salida -que ya
+        // es mercadería preparada para otro pedido- no se vende. Esa pregunta
+        // se contesta con la posición, y es la misma pregunta que hacen la
+        // sugerencia y el picking: una sola respuesta para los tres. La
+        // alternativa era copiar el tipo de posición adentro de cada
+        // existencia, que es una segunda verdad que se desincroniza.
+        // Leer, nada más: no escribe ni una.
+        allow read: if soyDelDeposito(empresa) || soyVendedor(empresa);
         allow create: if puedeDarAltas(empresa);
         // Crear una posición es dar un alta y puede estar cerrado para el Bro,
         // pero PONER UN PALLET EN UN HUECO ES EL TRABAJO DEL PISO: cualquiera
@@ -307,9 +316,34 @@ service cloud.firestore {
       }
 
       // --------------------------------------------------- pallets y existencias
+      // DOS PERSONAS NO PUEDEN MOVER EL MISMO PALLET.
+      //
+      // Cada pallet lleva una versión que sube de a uno. La base sólo acepta la
+      // siguiente, así que de dos Bros que lo movieron al mismo tiempo -cada
+      // uno sin señal, cada uno a una posición distinta- entra el primero que
+      // llega y el segundo se rechaza entero, con todos sus movimientos. Sin
+      // esto, la mercadería aparecía en los dos destinos y la posición de
+      // origen quedaba en negativo. Esconder un botón no alcanzaba: el que
+      // frena es este renglón.
+      //
+      // Un pallet viejo, de antes de que esto existiera, no tiene versión: se
+      // lo deja pasar y queda con versión desde el primer movimiento nuevo.
+      // Lo que la versión cuida es MOVER el pallet, no cerrarlo ni cambiarle la
+      // tarima: esas no mueven mercadería y pueden quedarse en la versión que
+      // están. Así que o sube de a uno, o se queda igual pero sin cambiar de
+      // posición. Exigirla siempre frenaba cerrar y reabrir un pallet, que es
+      // trabajo normal del piso.
+      function laVersionQueSigue() {
+        return !('version' in request.resource.data)
+          || !('version' in resource.data)
+          || request.resource.data.version == resource.data.version + 1
+          || (request.resource.data.version == resource.data.version
+              && request.resource.data.ubicacion == resource.data.ubicacion);
+      }
       match /pallets/{pallet} {
         allow read: if soyDelDeposito(empresa);
-        allow create, update: if soyDelDeposito(empresa);
+        allow create: if soyDelDeposito(empresa);
+        allow update: if soyDelDeposito(empresa) && laVersionQueSigue();
         allow delete: if soyAdmin(empresa);
       }
 

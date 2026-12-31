@@ -225,12 +225,17 @@ try {
   await vnd.waitForSelector('.nav', { timeout: 20000 });
   afirmar((await vnd.textContent('#donde h1')) === 'Mis pedidos', 'el vendedor no entra a sus pedidos');
 
-  // EL DISPONIBLE, NUNCA EL TOTAL: hay 680 cervezas en el depósito, pero 500
-  // están en el muelle y 90 aguas están bloqueadas.
+  // EL DISPONIBLE, NUNCA EL TOTAL, Y ES LO MISMO QUE EL DEPÓSITO PUEDE SACAR.
+  //
+  // Hay 680 cervezas, pero 500 están en el muelle y 90 aguas están bloqueadas:
+  // quedan 180. Esta prueba esperaba 680 y estaba mal, con la incoherencia a la
+  // vista en su propio comentario: el vendedor prometía las 500 del muelle y la
+  // preparación nunca se las iba a sugerir, porque eso ya está armado para otro
+  // pedido. El vendedor y el depósito contestan ahora la misma pregunta.
   await vnd.click('[data-ir="disponible"]');
   await vnd.waitForSelector('#lista2 .renglon', { timeout: 15000 });
   const queHay = await vnd.textContent('#lista2');
-  afirmar(/680/.test(queHay), `el vendedor tiene que ver el disponible: "${queHay.replace(/\s+/g, ' ').trim().slice(0, 100)}"`);
+  afirmar(/180/.test(queHay) && !/680/.test(queHay), `el vendedor tiene que ver el disponible: "${queHay.replace(/\s+/g, ' ').trim().slice(0, 100)}"`);
   afirmar(!/\b90\b/.test(queHay) && /\b40\b/.test(queHay),
     'el vendedor ve como disponible mercadería bloqueada: lo bloqueado no se promete');
   afirmar(!/posici|pallet|lote|P-0009/i.test(queHay),
@@ -384,8 +389,8 @@ try {
   await vnd.click('[data-ir="disponible"]');
   await vnd.waitForSelector('#lista2 .renglon', { timeout: 15000 });
   const queHay2 = await vnd.textContent('#lista2');
-  afirmar(/530/.test(queHay2),
-    `al reservarse 150 el disponible tenía que bajar a 530: "${queHay2.replace(/\s+/g, ' ').trim().slice(0, 80)}"`);
+  afirmar(/\b30\b/.test(queHay2) && !/530/.test(queHay2),
+    `al reservarse 150 el disponible tenía que bajar de 180 a 30: "${queHay2.replace(/\s+/g, ' ').trim().slice(0, 80)}"`);
 
   // ------------------- 6. el pedido ya no se edita solo: alguien está caminando
   const tocarLaLinea = await fetch(`${FIRESTORE}/empresas/empresa/pedidos/${pedido}/lineas/CER-473?updateMask.fieldPaths=cantidadPedida`, {
