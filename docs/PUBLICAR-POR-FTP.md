@@ -7,8 +7,10 @@ Se sube **el contenido de `publico/`** por FTP, a la raíz del sitio o a una car
 Nada más: ni `docs/`, ni `pruebas/`, ni `clientes/`, ni `.git`. No hay que compilar, ni
 instalar, ni correr ningún comando antes.
 
-En lugar de `publico/js/config.js`, que tiene los PONER, se sube el archivo del cliente
-renombrado a `config.js`. Es el único archivo que cambia entre un cliente y otro.
+**`publico/js/config.js` ya trae la configuración de la instalación de Sofisticado**: se baja el
+repositorio y se sube tal cual, sin editar nada. Ése es el único archivo que cambia entre un
+cliente y otro, y para otro cliente se copia su archivo de `clientes/` encima de ése ANTES de
+subir.
 
 Dos que se pasan por alto: **`.htaccess` empieza con punto**, así que el programa de FTP puede
 no mostrarlo si no tiene prendido "ver archivos ocultos", y es el que impide que el service
@@ -42,13 +44,19 @@ aislado del de los demás. La secuencia completa, paso por paso, está en
 
 1. Copiar `clientes/_modelo.js` como `clientes/<nombre-del-cliente>.js` y completar la
    configuración de su Firebase y los módulos que ese cliente compró.
-2. Subir `publico/` por FTP y, **en lugar de** `publico/js/config.js`, subir el archivo de ese
-   cliente con ese nombre.
+2. Copiar ese archivo **encima de `publico/js/config.js`**.
+3. Subir `publico/` por FTP.
 
 **El único archivo que cambia entre clientes es ése.** Si algún día hay que tocar otro para que
 un cliente ande, es un defecto del diseño y hay que arreglarlo ahí, no en el FTP del cliente.
-Y `publico/js/config.js` se queda siempre con los PONER: así una copia que se publique sin
-completar no escribe en la base de datos de otro cliente.
+
+El repositorio trae ese archivo con una instalación de verdad adentro, no con los PONER. Se
+eligió así porque la alternativa obligaba a editar un archivo a mano antes de cada publicación,
+y un archivo editado a mano un viernes a las ocho de la noche es un error esperando; en Windows,
+además, con las extensiones ocultas un renombrado deja `config.js.js` y la plataforma no abre.
+El riesgo que queda —clonar para otro cliente y olvidarse del paso 2— se ve en la primera
+pantalla, porque aparece el nombre del depósito de otro. El riesgo del camino contrario era
+subir una plataforma que no abre y no saber por qué.
 
 ## 4. Lo que todavía no está, y cuándo conviene hacerlo
 

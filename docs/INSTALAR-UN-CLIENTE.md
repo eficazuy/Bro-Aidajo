@@ -24,7 +24,11 @@ documentos a mano, y de ahí en adelante todo sale de la pantalla.
 
 ## 2. La app
 
-1. Pegar esa configuración en `publico/js/config.js`, en `FIREBASE`. Es el único archivo que
+1. Copiar `clientes/_modelo.js` como `clientes/<el-cliente>.js`, pegar ahí esa configuración
+   y copiar el archivo **encima de `publico/js/config.js`**, que es lo que se sube. El
+   repositorio lo trae con los datos de la instalación de Sofisticado: si no se reemplaza, el
+   cliente nuevo abre apuntando al depósito de otro, cosa que se ve en la primera pantalla.
+   Es el único archivo que
    cambia entre un cliente y otro. **Esas claves van a la vista y está bien**: cualquiera las ve
    mirando la página. Lo que cuida los datos son las reglas.
 2. En el mismo archivo, prender los módulos que el cliente compró. Un módulo apagado no existe:
