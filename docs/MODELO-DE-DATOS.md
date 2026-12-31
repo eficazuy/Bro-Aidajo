@@ -783,6 +783,28 @@ ninguno obliga a volver sobre el anterior.
 Los lotes salieron del paso 2 porque son un módulo apagado de fábrica: entran con el paso 3,
 donde la existencia los necesita, y sólo si el cliente los prendió.
 
+### Las dos fallas que no se ven nunca, y la guarda que las agarra
+
+Preparando la instalación en una Firebase de verdad aparecieron dos fallas que **ninguna corrida
+muestra, porque no rompen nada: devuelven vacío y se callan.**
+
+1. **Firestore deja afuera de una consulta ordenada a todo documento que no tenga ese campo.** El
+   tablero pedía `orderBy('creada')` y las importaciones guardan `creadaEl`: la lista de cargas
+   esperando iba a estar vacía para siempre, sin un error, sin un aviso, con cero resultados. Y
+   la pantalla del equipo ordenaba los miembros por `numeroBro`, que un vendedor no tiene: lo
+   borraba de la lista sin decir una palabra.
+2. **El emulador se inventa los índices al vuelo y la Firebase real no.** Una consulta que mezcla
+   filtros y orden pasa todas las pruebas de acá y falla recién el día de la instalación.
+
+Las dos las vigila ahora `pruebas/probar-consultas.js`, que lee el código como texto y corre sin
+emulador, sin señal y sin credenciales. La primera versión **pasó en verde la rotura a propósito**,
+porque juntaba los campos de todas las colecciones en una sola bolsa y `creada` sí existe, pero en
+el documento de la empresa. Ahora los campos se miran por colección. Es el mismo error de siempre:
+una prueba que se da la razón sola.
+
+Y el banco corre con una carga anunciada y un vendedor sin número de Bro, para que las dos pantallas
+tengan algo que mostrar: una consulta que devuelve vacío sólo se nota si había algo que traer.
+
 ### Lo que quedó andando del paso 8: los pedidos y el vendedor
 
 Clientes con sus direcciones y sus condiciones de entrega, pedidos con los cinco estados,

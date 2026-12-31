@@ -61,7 +61,7 @@ export async function pintarTablero(donde) {
   const de = (c) => collection(db, 'empresas', EMPRESA.id, c);
   vivo(query(de('movimientos'), orderBy('cuando', 'desc'), limit(20)), 'movimientos');
   if (MODULOS.tareas) vivo(query(de('tareas'), where('estado', 'in', ['pendiente', 'en curso'])), 'tareas');
-  if (MODULOS.importaciones) vivo(query(de('importaciones'), orderBy('creada', 'desc'), limit(20)), 'cargas');
+  if (MODULOS.importaciones) vivo(query(de('importaciones'), orderBy('creadaEl', 'desc'), limit(20)), 'cargas');
   if (MODULOS.conteos) vivo(query(de('conteos'), where('estado', 'in', ['abierto', 'pausado', 'cerrado'])), 'conteos');
 
   // Esto no va en vivo a propósito: son dos colecciones que pueden ser

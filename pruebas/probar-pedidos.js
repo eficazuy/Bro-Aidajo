@@ -400,6 +400,13 @@ try {
   const alta = decodeURIComponent(invitaciones.documents[0].name.split('/').pop());
   await pc.click('#listo');
 
+  // El vendedor no tiene número de Bro, y una consulta ordenada por ese campo
+  // lo deja afuera sin decir nada: el encargado no sabría quién puede tomarle
+  // pedidos. Tiene que estar en la pantalla del equipo.
+  const elEquipo = await pc.textContent('#gente');
+  afirmar(/Silvana/.test(elEquipo),
+    `el equipo tiene que mostrar a los vendedores: "${elEquipo.replace(/\s+/g, ' ').trim().slice(0, 140)}"`);
+
   const ctxBro = await navegador.newContext({ viewport: CELULAR, hasTouch: true, isMobile: true });
   const tel = await ctxBro.newPage();
   const erroresBro = [];

@@ -78,8 +78,15 @@ export async function sumarBro(nombre) {
 }
 
 export async function listarMiembros() {
-  const r = await getDocs(query(camino.miembros(), orderBy('numeroBro')));
-  return r.docs.map((d) => ({ miembroId: d.id, ...d.data() }));
+  // SIN orderBy A PROPÓSITO, y conviene saber por qué: Firestore deja afuera de
+  // una consulta ordenada a todo documento que no tenga ese campo. Un vendedor
+  // no tiene número de Bro, así que ordenar por numeroBro lo borraba de la
+  // lista sin decir una palabra: la consulta no falla, devuelve menos. Se
+  // ordena acá, que son unas pocas personas y no un depósito de datos.
+  const r = await getDocs(camino.miembros());
+  return r.docs.map((d) => ({ miembroId: d.id, ...d.data() }))
+    .sort((a, b) => (a.numeroBro ?? Infinity) - (b.numeroBro ?? Infinity)
+      || String(a.nombre || '').localeCompare(String(b.nombre || '')));
 }
 
 /** Cortar el acceso: la persona queda, su trabajo queda, el QR deja de servir. */

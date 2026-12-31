@@ -159,6 +159,16 @@ try {
     loteId: 'SIN-LOTE', cantidad: 30, vencimiento: null, estado: 'disponible'
   });
 
+  // Una carga anunciada, para que el tablero tenga algo que mostrar en "para
+  // mirar". Sirve para agarrar algo que no falla nunca y se nota menos: una
+  // consulta ordenada por un campo que los documentos no tienen devuelve vacío
+  // y se calla, así que el tablero mostraría cero cargas para siempre.
+  await sembrar('empresas/empresa/importaciones/IMP-0001', {
+    importacionId: 'IMP-0001', depositoId: 'principal', proveedor: 'Distribuidora del Sur',
+    estado: 'anunciada', creadaEl: { timestampValue: '2026-12-30T12:00:00Z' }.timestampValue,
+    documento: 'Remito 8891'
+  });
+
   servidores.push(servir(publico, 8098));
   await new Promise((r) => setTimeout(r, 900));
   const navegador = await chromium.launch();
@@ -372,7 +382,12 @@ try {
   afirmar(pinto, 'el tablero no llegó a mostrar ningún movimiento y hubo varios');
   const antes = pinto ? await pc.$$eval('#movimientos .renglon', (rs) => rs.length) : 0;
   afirmar(antes > 0, 'el tablero no muestra ningún movimiento y hubo varios');
+  const paraMirar = await pc.textContent('#pendientes');
+  afirmar(/Distribuidora del Sur|IMP-0001/.test(paraMirar),
+    `el tablero tiene que mostrar la carga que está esperando: "${paraMirar.replace(/\s+/g, ' ').trim().slice(0, 120)}"`);
   const dicenCifras = await pc.textContent('#cifras');
+  afirmar(/carga esperando|cargas esperando/.test(dicenCifras),
+    `el tablero tiene que contar las cargas esperando: "${dicenCifras.replace(/\s+/g, ' ').trim().slice(0, 140)}"`);
   afirmar(/movimiento/.test(dicenCifras) && /tareas sin hacer/.test(dicenCifras),
     `el tablero tendría que decir los movimientos de hoy y las tareas sin hacer: "${dicenCifras.replace(/\s+/g, ' ').trim().slice(0, 120)}"`);
 

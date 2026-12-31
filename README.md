@@ -50,6 +50,9 @@ recorrido, despacho, y una pantalla aparte para el vendedor, que ve el disponibl
 total. El orden de los pasos que siguen está en la sección 8 de
 [`docs/MODELO-DE-DATOS.md`](docs/MODELO-DE-DATOS.md); lo que queda es la estética por temas.
 
+Para instalar un cliente nuevo, con su propia Firebase y su propio FTP, está
+[`docs/INSTALAR-UN-CLIENTE.md`](docs/INSTALAR-UN-CLIENTE.md) con la secuencia completa.
+
 ## Verlo en tu computadora
 
 El navegador no deja abrir estos archivos con doble clic, porque la plataforma está hecha de
