@@ -52,7 +52,15 @@ let auth = null;
 let db = null;
 
 if (configurada || bancoDePrueba) {
-  app = initializeApp(configurada ? FIREBASE : { apiKey: 'de-prueba', projectId: 'de-prueba' });
+  // EL BANCO DE PRUEBAS NUNCA USA EL PROYECTO DEL CLIENTE, ni siquiera su
+  // nombre. Antes decía `configurada ? FIREBASE : …`, y mientras el archivo de
+  // configuración tuvo los PONER eso daba igual; con una instalación de verdad
+  // adentro, el banco se conectaba al emulador usando el nombre del proyecto
+  // del cliente y no encontraba nada de lo que la prueba había sembrado.
+  //
+  // Y de paso cierra algo peor: abrir la plataforma publicada con ?emulador=1
+  // ya no puede apuntar a la base de nadie.
+  app = initializeApp(bancoDePrueba ? { apiKey: 'de-prueba', projectId: 'de-prueba' } : FIREBASE);
   auth = getAuth(app);
 
   // LA BASE GUARDADA EN EL TELÉFONO. Es lo que hace que el Bro pueda trabajar

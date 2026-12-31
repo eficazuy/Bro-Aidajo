@@ -187,7 +187,19 @@ for (const archivo of readdirSync(join(acá, '..', 'clientes')).filter((f) => f.
   }
 }
 
-// ----------------------------------- 4. la prueba al revés, contra sí misma
+// ------ 4. el config que se sube y el archivo del cliente dicen lo mismo
+// publico/js/config.js es el que viaja al FTP, y clientes/bro-sofisticado.js
+// es el registro de esa instalación. Si se separan, uno de los dos miente y
+// nadie se entera hasta que la plataforma apunta a la Firebase equivocada.
+{
+  const sube = readFileSync(join(acá, '..', 'publico', 'js', 'config.js'), 'utf8');
+  const guardado = readFileSync(join(acá, '..', 'clientes', 'bro-sofisticado.js'), 'utf8');
+  const soloLoQueImporta = (t) => t.split('\n').filter((l) => !l.trim().startsWith('//') && l.trim()).join('\n');
+  afirmar(soloLoQueImporta(sube) === soloLoQueImporta(guardado),
+    'publico/js/config.js y clientes/bro-sofisticado.js dejaron de decir lo mismo: uno de los dos miente');
+}
+
+// ----------------------------------- 5. la prueba al revés, contra sí misma
 // Si esto pasara igual con un campo inventado, no estaría midiendo nada.
 afirmar(!camposDe('movimientos').has('campo-que-no-existe-en-ningun-lado'),
   'la lista de campos escritos acepta cualquier cosa: la prueba se está dando la razón sola');

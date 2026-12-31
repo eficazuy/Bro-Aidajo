@@ -123,6 +123,11 @@ const servidores = [];
 const navegadores = [];
 const carpetas = [];
 
+/** Deja pedidos y precios como los quiere cada sitio de la prueba. */
+const prender = (texto, si) => texto
+  .replace(/pedidos:\s*(true|false)/, `pedidos: ${si}`)
+  .replace(/precios:\s*(true|false)/, `precios: ${si}`);
+
 
 try {
   // ----------------------------------------------------- la mesa servida
@@ -188,13 +193,16 @@ try {
   // Y algo en el muelle, que NO se sugiere: ya es de otro pedido.
   await poner('MUELLE 1', 'CER-473', 500);
 
-  // El sitio del banco lleva pedidos y precios prendidos; el de fábrica los
-  // trae apagados, y eso se prueba al final.
+  // Los dos sitios se arman acá, cada uno con su configuración escrita por la
+  // prueba: uno con pedidos y precios prendidos y otro con los dos apagados.
+  // NINGUNO se sirve tal como está en la carpeta, porque lo que hay ahí es la
+  // configuración de una instalación concreta y mañana puede ser otra: una
+  // prueba apoyada en eso mide el archivo de un cliente, no la plataforma.
   const conPedidos = mkdtempSync(join(tmpdir(), 'con-pedidos-'));
   carpetas.push(conPedidos);
   cpSync(publico, conPedidos, { recursive: true });
   const cfg = join(conPedidos, 'js', 'config.js');
-  writeFileSync(cfg, readFileSync(cfg, 'utf8').replace(/pedidos:\s*false/, 'pedidos: true').replace(/precios:\s*false/, 'precios: true'), 'utf8');
+  writeFileSync(cfg, prender(readFileSync(cfg, 'utf8'), true), 'utf8');
 
   servidores.push(servir(conPedidos, 8100));
   await new Promise((r) => setTimeout(r, 900));
@@ -508,7 +516,12 @@ try {
     'el despacho tiene que quedar en el libro');
 
   // --------------------------------- 9. un módulo apagado no existe
-  servidores.push(servir(publico, 8101));
+  const sinPedidos = mkdtempSync(join(tmpdir(), 'sin-pedidos-'));
+  carpetas.push(sinPedidos);
+  cpSync(publico, sinPedidos, { recursive: true });
+  const cfg2 = join(sinPedidos, 'js', 'config.js');
+  writeFileSync(cfg2, prender(readFileSync(cfg2, 'utf8'), false), 'utf8');
+  servidores.push(servir(sinPedidos, 8101));
   await new Promise((r) => setTimeout(r, 900));
   const otro = await (await navegador.newContext()).newPage();
   const pedidosDelNavegador = [];
