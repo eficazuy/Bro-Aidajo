@@ -79,6 +79,29 @@ service cloud.firestore {
     function puedeDarAltas(empresa) {
       return soyAdmin(empresa) || (soyBro(empresa) && brosDanAltas(empresa));
     }
+    // ------------------------------------------- lo que el operario no decide
+    // UN AJUSTE NO LO HACE EL QUE CUENTA. Es el único movimiento donde el stock
+    // cambia sin que entre ni salga mercadería: con eso se tapa cualquier
+    // diferencia. El Bro reporta la rotura como solicitud y el encargado la
+    // aprueba; el movimiento que sale de una solicitud aprobada lo escribe el
+    // encargado, y el que sale de un conteo cerrado también.
+    //
+    // Esconder el botón en el celular no alcanzaba: la pantalla es del lado de
+    // afuera y la base acepta lo que le manden. Se frena acá.
+    function elAjusteLoPuedeHacer(empresa) {
+      return request.resource.data.tipo != 'ajuste' || soyAdmin(empresa);
+    }
+    // SACAR MERCADERÍA SIN PEDIDO ES UNA DECISIÓN, NO UNA TAREA DE DEPÓSITO.
+    // Un despacho que no cuelga de ningún pedido no deja nada que lo explique:
+    // lo hace el encargado, o el Bro al que se lo mandaron como tarea, que es
+    // la misma puerta por la que ya pasan las altas.
+    function laSalidaLaPuedeHacer(empresa) {
+      return request.resource.data.tipo != 'despacho'
+        || soyAdmin(empresa)
+        || (request.resource.data.ref != null && 'pedidoId' in request.resource.data.ref
+            && request.resource.data.ref.pedidoId != null)
+        || meLoPidieronPorTarea(empresa);
+    }
     // --------------------------------------------------------- los pedidos
     // El pedido es el único documento que un vendedor escribe, así que acá se
     // concentra todo lo que lo mantiene afuera del depósito.
@@ -421,8 +444,34 @@ service cloud.firestore {
       match /movimientos/{movimiento} {
         allow read: if soyDelDeposito(empresa);
         allow create: if soyDelDeposito(empresa) && firmadoPorMi()
-          && elMovimientoNoTocaNadaCongelado(empresa);
+          && elMovimientoNoTocaNadaCongelado(empresa)
+          && elAjusteLoPuedeHacer(empresa)
+          && laSalidaLaPuedeHacer(empresa);
         allow update, delete: if false;
+      }
+
+      // LA SOLICITUD DE AJUSTE. La escribe el que ve la rotura -y ese es el
+      // Bro- y la resuelve el encargado. Nadie la borra: una solicitud
+      // rechazada es parte de la historia del depósito, y el que la pidió
+      // tiene que poder leer por qué no.
+      match /ajustesPedidos/{ajuste} {
+        allow read: if soyDelDeposito(empresa);
+        allow create: if soyDelDeposito(empresa)
+          && request.resource.data.pedidoPor.uid == request.auth.uid
+          && request.resource.data.estado == 'pedido'
+          && request.resource.data.cantidad is number
+          && request.resource.data.cantidad > 0
+          && request.resource.data.motivo is string
+          && request.resource.data.motivo.size() > 0;
+        allow update: if soyAdmin(empresa)
+          && resource.data.estado == 'pedido'
+          && request.resource.data.estado in ['aprobado', 'rechazado']
+          // Lo que se pidió no se reescribe al aprobarlo: se resuelve lo que
+          // el Bro reportó, no otra cosa.
+          && request.resource.data.sku == resource.data.sku
+          && request.resource.data.cantidad == resource.data.cantidad
+          && request.resource.data.ubicacion == resource.data.ubicacion;
+        allow delete: if false;
       }
 
       // --------------------------------------------------------- la salida

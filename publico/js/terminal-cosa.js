@@ -7,7 +7,7 @@ import { MODULOS, configDeLaEmpresa } from './nube.js';
 import { listarProductos, listarUbicaciones, guardarProducto, limpiarCodigo, hayLugar } from './maestros.js';
 import { resolver } from './buscar.js';
 import { mirarPorLaCamara } from './camara.js';
-import { existencias, registrarMovimiento, loteDe, SIN_LOTE, SIN_PALLET, MOTIVOS_DE_AJUSTE } from './stock.js';
+import { existencias, registrarMovimiento, pedirAjuste, loteDe, SIN_LOTE, SIN_PALLET, MOTIVOS_DE_AJUSTE } from './stock.js';
 import {
   traerPallet, loQueTiene, subirAlPallet, bajarDelPallet, ubicarPallet,
   desarmarPallet, cerrarPallet, abrirPallet, armarPallet
@@ -417,10 +417,10 @@ function ponerAlgo(pantalla, u, yo) {
 function sacarDeAhi(pantalla, u, e) {
   const tapa = hoja(`
     <h2>Sacar ${esc(describir(e.sku))}</h2>
-    <p class="bajada">Hay ${numero(e.cantidad)} en ${esc(u.codigo)}. Decí a dónde va; si es una rotura o un faltante, elegí el motivo.</p>
+    <p class="bajada">Hay ${numero(e.cantidad)} en ${esc(u.codigo)}. Decí a dónde va; si es una rotura o un faltante, elegí el motivo y lo resuelve el encargado.</p>
     <label class="campo"><span>Cuántos</span><input id="cantidad" inputmode="decimal" value="${e.cantidad}"></label>
     <label class="campo"><span>A qué posición va</span>
-      <input id="hacia" list="todas-las-posiciones" placeholder="Vacío si sale del depósito" autocomplete="off">
+      <input id="hacia" list="todas-las-posiciones" placeholder="A qué hueco lo llevás" autocomplete="off">
     </label>
     <datalist id="todas-las-posiciones">${ubicaciones.map((x) => `<option value="${esc(x.codigo)}">${esc(x.zona || '')}</option>`).join('')}</datalist>
     <label class="campo"><span>Motivo</span>
@@ -439,14 +439,33 @@ function sacarDeAhi(pantalla, u, e) {
       const motivo = tapa.querySelector('#motivo').value;
       if (cuantos > e.cantidad) throw new Error(`Acá hay ${numero(e.cantidad)}. No se puede sacar más de lo que hay.`);
 
+      // UNA ROTURA SE REPORTA, NO SE AJUSTA. El que está frente al rack es el
+      // único que la ve, así que la anota él; cambiar el stock por eso es
+      // decisión del encargado, que es el que puede mirar la carga, el remito y
+      // el reclamo al proveedor.
+      if (motivo) {
+        pedirAjuste({
+          sku: e.sku, cantidad: cuantos, loteId: e.loteId,
+          ubicacion: u.codigo, palletId: e.palletId || SIN_PALLET, motivo
+        }).then(() => {
+          tapa.remove();
+          avisar(pantalla.querySelector('#dicho') || pantalla,
+            `Quedó anotado: ${numero(cuantos)} de ${describir(e.sku)} por "${motivo}". Lo resuelve el encargado.`, 'bien');
+          refrescar(pantalla, u.codigo);
+        }).catch((err) => avisar(tapa.querySelector('#dicho'), err.message, 'malo'));
+        return;
+      }
+      if (!hacia) {
+        throw new Error('Decí a qué posición va. Sacar mercadería del depósito sin un pedido lo hace el encargado.');
+      }
+
       registrarMovimiento({
-        tipo: motivo ? 'ajuste' : (hacia ? 'traslado' : 'despacho'),
+        tipo: 'traslado',
         sku: e.sku,
         cantidad: cuantos,
         loteId: e.loteId,
-        motivo: motivo || null,
         desde: { ubicacion: u.codigo, palletId: e.palletId || SIN_PALLET },
-        hacia: hacia ? { ubicacion: hacia, palletId: SIN_PALLET } : null
+        hacia: { ubicacion: hacia, palletId: SIN_PALLET }
       });
       tapa.remove();
       refrescar(pantalla, u.codigo);

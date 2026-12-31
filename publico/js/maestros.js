@@ -377,26 +377,48 @@ export async function guardarUbicacion(u, { esAlta }) {
   const ya = await getDoc(ref);
   if (esAlta && ya.exists()) throw new Error(`La posición ${codigo} ya existe.`);
 
+  // SÓLO LO QUE LA LLAMADA TRAE, igual que en la ficha del producto.
+  //
+  // Escribir los veinte campos siempre, tomando lo que no vino como null, le
+  // borraba a la posición todo lo que no estaba en el formulario de turno:
+  // corregir la zona desde una pantalla que no muestra el peso máximo dejaba la
+  // posición sin tope de peso, sin altura, sin lado y aceptando cualquier
+  // mezcla. Nadie se entera hasta que el rack aguanta de más.
+  //
+  // `null` no es cero y tampoco es "borralo": es que no me lo dijeron.
+  const vino = (campo) => Object.prototype.hasOwnProperty.call(u, campo);
   const datos = {
     codigo,
     depositoId: EMPRESA.deposito,
-    zona: String(u.zona || '').trim() || null,
-    pasillo: String(u.pasillo || '').trim() || null,
-    modulo: String(u.modulo || '').trim() || null,
-    nivel: u.nivel ?? null,
-    hueco: String(u.hueco || '').trim() || null,
-    lado: u.lado || null,
     tipo: u.tipo,
     capacidadPallets: u.capacidadPallets,
     ocupados: ya.exists() ? (ya.data().ocupados || 0) : 0,
-    estado: u.estado === 'bloqueada' ? 'bloqueada' : 'activa',
-    secuenciaPicking: u.secuenciaPicking ?? null,
-    pesoMax: u.pesoMax ?? null,
-    alturaMax: u.alturaMax ?? null,
-    permiteMezclaSku: !!u.permiteMezclaSku,
-    permiteMezclaLote: !!u.permiteMezclaLote,
     tocado: serverTimestamp()
   };
+  const siVino = (campo, como = (x) => x ?? null) => { if (vino(campo)) datos[campo] = como(u[campo]); };
+  const texto = (x) => String(x || '').trim() || null;
+  siVino('zona', texto);
+  siVino('pasillo', texto);
+  siVino('modulo', texto);
+  siVino('hueco', texto);
+  siVino('lado');
+  siVino('secuenciaPicking');
+  siVino('pesoMax');
+  siVino('alturaMax');
+  siVino('nivel');
+  // EL NIVEL EN LETRA. Un rack se numera A, B, C de abajo hacia arriba igual de
+  // seguido que 1, 2, 3, y el nivel se guardaba sólo como número: la letra se
+  // perdía, la ficha reabría con el nivel vacío y el nombre se recomponía con
+  // el hueco en su lugar. 03-12-B-02 se guardaba como 03-12-02-02, que no es un
+  // nombre mal escrito: es OTRA posición, y la etiqueta pegada en el rack deja
+  // de apuntar a algo que existe.
+  siVino('nivelTexto', texto);
+  if (vino('estado')) datos.estado = u.estado === 'bloqueada' ? 'bloqueada' : 'activa';
+  else if (!ya.exists()) datos.estado = 'activa';
+  if (vino('permiteMezclaSku')) datos.permiteMezclaSku = !!u.permiteMezclaSku;
+  else if (!ya.exists()) datos.permiteMezclaSku = false;
+  if (vino('permiteMezclaLote')) datos.permiteMezclaLote = !!u.permiteMezclaLote;
+  else if (!ya.exists()) datos.permiteMezclaLote = false;
   if (!ya.exists()) datos.creada = serverTimestamp();
 
   await setDoc(ref, datos, { merge: !esAlta });

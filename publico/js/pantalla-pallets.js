@@ -200,6 +200,9 @@ function armar(donde) {
 async function verPallet(palletId, donde) {
   const p = await traerPallet(palletId);
   const lineas = await loQueTiene(palletId);
+  // El contador de la ficha sale de las líneas que tiene arriba, no del campo
+  // guardado: ajustar o preparar no lo actualizaban y quedaba mintiendo.
+  p.unidades = lineas.reduce((a2, e) => a2 + (e.cantidad || 0), 0);
   const describir = (sku) => productos.find((x) => x.sku === sku)?.descripcion || sku;
   // Hora de 24, que es como se habla en un depósito, y además así no queda
   // "12:29 a. m.." con dos puntos al final de la frase.

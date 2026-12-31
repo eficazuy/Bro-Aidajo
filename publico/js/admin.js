@@ -152,6 +152,7 @@ const TODAS = [
   { id: 'stock', grupo: 'La mercadería', nombre: 'Lo que hay', traer: () => import('./pantalla-existencias.js').then((m) => m.pintarExistencias) },
   { id: 'pallets', grupo: 'La mercadería', nombre: 'Pallets', traer: () => import('./pantalla-pallets.js').then((m) => m.pintarPallets) },
   { id: 'cargas', grupo: 'La mercadería', nombre: 'Cargas', traer: () => import('./pantalla-importaciones.js').then((m) => m.pintarImportaciones), modulo: 'importaciones' },
+  { id: 'ajustes', grupo: 'El trabajo', nombre: 'Ajustes', traer: () => import('./pantalla-ajustes.js').then((m) => m.pintarAjustes) },
   { id: 'tareas', grupo: 'El trabajo', nombre: 'Tareas', traer: () => import('./pantalla-tareas.js').then((m) => m.pintarTareas), modulo: 'tareas' },
   { id: 'conteos', grupo: 'El trabajo', nombre: 'Inventarios', traer: () => import('./pantalla-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' },
   { id: 'equipo', grupo: 'El trabajo', nombre: 'Equipo', traer: () => import('./pantalla-equipo.js').then((m) => m.pintarEquipo) },

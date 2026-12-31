@@ -17,7 +17,8 @@ import {
   runTransaction, serverTimestamp, increment, writeLote
 } from './nube.js';
 import { quienSoy } from './sesion.js';
-import { existencias, registrarMovimiento, llaveDeExistencia, hayDondeSacar, mandarLote, SIN_PALLET } from './stock.js';
+import { existencias, registrarMovimiento, llaveDeExistencia, hayDondeSacar, mandarLote, SIN_PALLET, revisarQueEntre
+} from './stock.js';
 
 export const TIPOS_DE_TARIMA = ['chep', 'blanco', 'propio'];
 
@@ -64,8 +65,11 @@ export const codigoDePallet = (n) => `P-${String(n).padStart(4, '0')}`;
  */
 export async function armarPallet({ ubicacion, tipoTarima = null, importacionId = null }) {
   if (!ubicacion) throw new Error('¿Dónde queda el pallet? Un pallet siempre está parado en algún lado.');
-  const u = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', ubicacion));
-  if (!u.exists()) throw new Error(`La posición ${ubicacion} no existe.`);
+  // LA CAPACIDAD SE MIRA AL ARMAR, no sólo al mover. Armar un pallet ES
+  // ponerlo en un hueco, y el hueco tiene un tope: entraron dos donde cabe uno
+  // porque este camino no preguntaba. Mover sí preguntaba, lo que dejaba la
+  // plataforma contestando distinto según por dónde se entrara.
+  await revisarQueEntre({ ubicacion, pallets: 1 });
 
   const numero = await numeroNuevo();
   const palletId = codigoDePallet(numero);
@@ -133,7 +137,7 @@ export async function hayLugarPara(ubicacion) {
 
 // --------------------------------------------------- subir y bajar del pallet
 /** Sube mercadería que ya está en el depósito, o que recién entra, al pallet. */
-export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimiento = null, desde = null, presentacion = null, bultos = null }) {
+export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimiento = null, desde = null, presentacion = null, bultos = null, producto = null }) {
   const p = await traerPallet(palletId);
   if (p.estado === 'liberado') throw new Error(`${palletId} está desarmado. Armá uno nuevo: el número no se reusa.`);
   if (p.estado === 'cerrado') throw new Error(`${palletId} está cerrado. Si le vas a seguir cargando, abrilo primero.`);
@@ -154,6 +158,12 @@ export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimien
     }
   }
 
+  // Y los límites del hueco donde el pallet está parado: mezcla de productos,
+  // mezcla de lotes y peso. Un pallet no es un agujero sin fondo.
+  const { avisos } = await revisarQueEntre({
+    ubicacion: p.ubicacion, palletId, sku, loteId, cantidad, producto
+  });
+
   const lote = writeLote(db);
   const movimiento = registrarMovimiento({
     tipo: desde ? 'armado' : 'recepcion',
@@ -164,7 +174,7 @@ export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimien
   });
   resumirEn(lote, palletId, +cantidad, p.version);
   await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
-  return movimiento;
+  return { ...movimiento, avisos };
 }
 
 /** Baja una parte, o todo lo de una línea, a una posición. */
@@ -189,8 +199,21 @@ export async function bajarDelPallet({ palletId, sku, cantidad, loteId, vencimie
   return movimiento;
 }
 
+/**
+ * LAS UNIDADES DEL PALLET NO SE GUARDAN: SE CUENTAN.
+ *
+ * El pallet llevaba un contador propio, sumado y restado a mano en cada
+ * movimiento, y ajustar, mover entre posiciones o preparar un pedido no lo
+ * tocaban: el número de la pantalla y lo que hay arriba del pallet se iban
+ * separando sin que nadie se enterara, hasta que el inventario los juntaba de
+ * golpe. Es el mismo principio que el stock: lo que se puede derivar del libro
+ * no se escribe, porque dos verdades es una de más.
+ *
+ * Lo que sí sigue guardado es `version`, que no es un resumen: es la guardia
+ * que impide que dos celulares sin señal muevan el mismo pallet.
+ */
 function resumirEn(lote, palletId, delta, version) {
-  const campos = { unidades: increment(delta), tocado: serverTimestamp() };
+  const campos = { tocado: serverTimestamp() };
   if (Number.isFinite(version)) campos.version = version + 1;
   lote.set(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), campos, { merge: true });
 }
@@ -205,10 +228,16 @@ export async function ubicarPallet({ palletId, ubicacion }) {
   if (p.estado === 'liberado') throw new Error(`${palletId} está desarmado.`);
   if (p.ubicacion === ubicacion) throw new Error(`${palletId} ya está en ${ubicacion}.`);
 
-  const { entra, porque } = await hayLugarPara(ubicacion);
-  if (!entra) throw new Error(porque);
+  await revisarQueEntre({ ubicacion, pallets: 1 });
 
   const lineas = await loQueTiene(palletId);
+  // UN PALLET NO SE MUEVE A CIEGAS. Si no se pudo leer qué tiene arriba, no se
+  // mueve: el documento del pallet diría una posición y su mercadería estaría
+  // en otra, que es la peor de las dos mentiras posibles -el que va a buscarla
+  // no la encuentra, y el inventario la encuentra donde ya no está-.
+  if (!lineas.seSupo) {
+    throw new Error(`Ahora mismo no se puede saber qué tiene arriba ${palletId}, así que no se mueve: quedaría diciendo que está en un lado con la mercadería anotada en otro. Buscá señal un momento y probá de nuevo.`);
+  }
   noSeaTanGrande(lineas, 'moverlo');
 
   // UN PALLET COMPROMETIDO NO SE MUEVE SIN AVISAR.
@@ -353,7 +382,19 @@ export async function abrirPallet(palletId) {
 
 // ------------------------------------------------------------------- leer
 export async function traerPallet(palletId) {
-  const d = await getDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId));
+  let d;
+  try {
+    d = await getDoc(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId));
+  } catch (e) {
+    // SIN SEÑAL Y SIN NADA GUARDADO. El SDK contesta "the client is offline",
+    // en inglés y sin decir qué hacer, y eso es lo que le llegaba al Bro a la
+    // pantalla. No es un error de la plataforma: es que ese pallet nunca se
+    // escaneó en este teléfono, así que no hay de dónde sacarlo.
+    if (/offline|unavailable/i.test(String(e?.message || e))) {
+      throw new Error(`Este teléfono todavía no vio el pallet ${palletId} y ahora no hay señal. Escaneá su etiqueta con señal una vez y después podés seguir trabajando sin ella.`);
+    }
+    throw e;
+  }
   if (!d.exists()) throw new Error(`No existe el pallet ${palletId}.`);
   return { palletId: d.id, ...d.data() };
 }
@@ -364,7 +405,22 @@ export async function loQueTiene(palletId) {
     where('palletId', '==', palletId),
     where('cantidad', '>', 0)
   ));
-  return r.docs.map((d) => ({ llave: d.id, ...d.data() }));
+  const lineas = r.docs.map((d) => ({ llave: d.id, ...d.data() }));
+  // SIN SEÑAL, "NO HAY LÍNEAS" NO QUIERE DECIR QUE EL PALLET ESTÉ VACÍO.
+  //
+  // El teléfono contesta con lo que tenga guardado, y de un pallet que nunca
+  // leyó no tiene nada: la respuesta honesta no es "está vacío", es que no se
+  // sabe. Quien mueve el pallet entero necesita saber la diferencia, porque
+  // mover un pallet que la plataforma cree vacío lo deja parado en el hueco
+  // nuevo con toda su mercadería anotada en el viejo. Eso ya pasó.
+  lineas.seSupo = !(lineas.length === 0 && r.metadata?.fromCache);
+  return lineas;
+}
+
+/** Cuántas unidades tiene arriba, contadas desde las existencias. */
+export async function unidadesDelPallet(palletId) {
+  const lineas = await loQueTiene(palletId);
+  return lineas.reduce((a, e) => a + (e.cantidad || 0), 0);
 }
 
 export async function listarPallets({ incluirLiberados = false } = {}) {
@@ -373,7 +429,18 @@ export async function listarPallets({ incluirLiberados = false } = {}) {
     orderBy('numero', 'desc')
   ));
   const todos = r.docs.map((d) => ({ palletId: d.id, ...d.data() }));
-  return incluirLiberados ? todos : todos.filter((p) => p.estado !== 'liberado');
+  const lista = incluirLiberados ? todos : todos.filter((p) => p.estado !== 'liberado');
+
+  // Las unidades se cuentan acá, de una sola lectura para toda la lista: el
+  // campo guardado quedó atrás y no se vuelve a mirar, ni siquiera el que
+  // todavía tienen escrito los pallets viejos.
+  const hay = await existencias();
+  const porPallet = new Map();
+  for (const e of hay) {
+    if (!e.palletId || e.palletId === SIN_PALLET) continue;
+    porPallet.set(e.palletId, (porPallet.get(e.palletId) || 0) + (e.cantidad || 0));
+  }
+  return lista.map((p) => ({ ...p, unidades: porPallet.get(p.palletId) || 0 }));
 }
 
 /** Lo que dice la etiqueta cuando la escanea la cámara del Bro. */

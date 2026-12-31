@@ -18,7 +18,7 @@ import {
   serverTimestamp, writeLote
 } from './nube.js';
 import { quienSoy } from './sesion.js';
-import { registrarMovimiento, loteDe, mandarLote, SIN_PALLET } from './stock.js';
+import { registrarMovimiento, loteDe, mandarLote, SIN_PALLET, CUARENTENA } from './stock.js';
 
 export const TIPOS_DE_CARGA = ['importación', 'compra local', 'devolución', 'transferencia'];
 
@@ -199,7 +199,11 @@ export async function lineas(id) {
  * teléfono, llega otro camión, hay que firmarle algo al chofer. Lo contado
  * hasta ahí tiene que quedar guardado.
  */
-export async function contarLinea(id, lineaId, { cantidadContada, observacion = null, recontada = false }) {
+export async function contarLinea(id, lineaId, {
+  cantidadContada, observacion = null, recontada = false,
+  buenas = null, dañadas = null, rechazadas = null,
+  loteReal = null, vencimientoReal = null
+}) {
   const n = Number(cantidadContada);
   if (!Number.isFinite(n) || n < 0) throw new Error('Poné cuántos contaste. Si no llegó nada, poné 0.');
 
@@ -208,8 +212,50 @@ export async function contarLinea(id, lineaId, { cantidadContada, observacion = 
   if (!d.exists()) throw new Error('Esa línea no está en esta carga.');
   const l = d.data();
 
+  /**
+   * LO QUE BAJÓ DEL CAMIÓN NO ES TODO LO MISMO.
+   *
+   * Contar una carga era un solo número, y en un muelle nunca lo es: de cien
+   * cajas llegan noventa sanas, ocho golpeadas y dos que directamente no se
+   * reciben y se vuelven en el mismo camión. Si eso entra como "cien", las
+   * ocho rotas quedan disponibles para vender y las dos devueltas también, y
+   * la diferencia aparece dos semanas después, cuando el cliente reclama.
+   *
+   * - BUENAS: entran al depósito.
+   * - DAÑADAS: entran, porque existen y hay que reclamarlas, pero a
+   *   CUARENTENA, que es una posición de la que no se vende.
+   * - RECHAZADAS: no entran. Se vuelven con el chofer y quedan anotadas para
+   *   el reclamo.
+   *
+   * Si no se dice nada, todo lo contado es bueno: la plataforma no inventa un
+   * daño que nadie reportó.
+   */
+  const parte = (v, como) => {
+    if (v === null || v === undefined || v === '') return null;
+    const x = Number(v);
+    if (!Number.isFinite(x) || x < 0) throw new Error(`${como} tiene que ser un número de cero para arriba.`);
+    return x;
+  };
+  const d2 = parte(dañadas, 'Lo dañado');
+  const r2 = parte(rechazadas, 'Lo rechazado');
+  const b2 = parte(buenas, 'Lo bueno');
+  const hayDetalle = b2 !== null || d2 !== null || r2 !== null;
+  const buenasFinal = hayDetalle ? (b2 ?? Math.max(0, n - (d2 || 0) - (r2 || 0))) : n;
+  if (hayDetalle && buenasFinal + (d2 || 0) + (r2 || 0) !== n) {
+    throw new Error(`Contaste ${n} y entre bueno, dañado y rechazado suman ${buenasFinal + (d2 || 0) + (r2 || 0)}. Los números tienen que cerrar con lo que bajó del camión.`);
+  }
+
   await updateDoc(ref, {
     cantidadContada: n,
+    buenas: buenasFinal,
+    dañadas: d2 ?? 0,
+    rechazadas: r2 ?? 0,
+    // EL LOTE QUE VINO, no el que anunció el proveedor. El remito dice uno y
+    // la caja trae otro más veces de las que nadie quiere admitir, y el día
+    // que hay que retirar un lote del mercado se llama a los clientes
+    // equivocados. Si no se anota nada, vale el anunciado.
+    loteReal: loteReal || null,
+    vencimientoReal: vencimientoReal || null,
     contadaPor: firma(),
     contadaEl: serverTimestamp(),
     diferencia: n - l.cantidadEsperada,
@@ -286,22 +332,61 @@ export async function ingresarAlStock(id, { ubicacion, palletId = null }) {
   // azar: dos toques eran dos movimientos y entraba el doble de mercadería.
   const lote = writeLote(db);
   let entraron = 0;
+  let aCuarentena = 0;
   for (const l of todas) {
     if (!l.cantidadContada) continue;   // lo que no llegó, no entra
-    registrarMovimiento({
-      tipo: 'recepcion',
-      sku: l.sku,
-      cantidad: l.cantidadContada,
-      loteId: loteDe({ sku: l.sku, lote: l.loteEsperado, vencimiento: l.vencimientoEsperado }),
-      vencimiento: l.vencimientoEsperado || null,
-      presentacion: l.presentacion,
-      bultos: l.unidadesPorPresentacion ? l.cantidadContada / l.unidadesPorPresentacion : null,
-      hacia: { ubicacion, palletId: palletId || SIN_PALLET },
-      ref: { importacionId: id },
-      clave: `ING-${id}-${l.sku}`.replaceAll('/', '-').slice(0, 1400),
-      lote
-    });
-    entraron++;
+
+    // El lote que trajo el camión le gana al que anunció el proveedor, y si
+    // nadie anotó nada vale el anunciado: null no es "no hay lote", es que no
+    // me lo dijeron.
+    const elLote = l.loteReal || l.loteEsperado;
+    const vence = l.vencimientoReal || l.vencimientoEsperado;
+    const loteId = loteDe({ sku: l.sku, lote: elLote, vencimiento: vence });
+
+    // LO BUENO ENTRA AL DEPÓSITO. Si la línea no detalla, todo lo contado es
+    // bueno: así una carga controlada con la plataforma vieja sigue entrando
+    // igual que antes.
+    const buenas = l.buenas ?? l.cantidadContada;
+    if (buenas > 0) {
+      registrarMovimiento({
+        tipo: 'recepcion',
+        sku: l.sku,
+        cantidad: buenas,
+        loteId,
+        vencimiento: vence || null,
+        presentacion: l.presentacion,
+        bultos: l.unidadesPorPresentacion ? buenas / l.unidadesPorPresentacion : null,
+        hacia: { ubicacion, palletId: palletId || SIN_PALLET },
+        ref: { importacionId: id },
+        clave: `ING-${id}-${l.sku}`.replaceAll('/', '-').slice(0, 1400),
+        lote
+      });
+      entraron++;
+    }
+
+    // LO DAÑADO ENTRA A CUARENTENA, que es una posición como cualquier otra
+    // salvo en una cosa: de ahí no se vende. Existe, hay que reclamarla y
+    // alguien tiene que decidir qué hacer con ella, así que se anota donde se
+    // la pueda ver, no en una observación que nadie lee.
+    const rotas = l.dañadas || 0;
+    if (rotas > 0) {
+      registrarMovimiento({
+        tipo: 'recepcion',
+        sku: l.sku,
+        cantidad: rotas,
+        loteId,
+        vencimiento: vence || null,
+        motivo: 'Llegó dañado',
+        hacia: { ubicacion: CUARENTENA, palletId: SIN_PALLET },
+        ref: { importacionId: id },
+        clave: `ING-${id}-${l.sku}-DANADO`.replaceAll('/', '-').slice(0, 1400),
+        lote
+      });
+      aCuarentena += rotas;
+    }
+    // LO RECHAZADO NO ENTRA. Se volvió en el mismo camión y queda anotado en
+    // la línea para el reclamo: ingresarlo y después ajustarlo deja dos
+    // movimientos donde no pasó nada.
   }
 
   lote.update(cual(id), {
@@ -310,12 +395,27 @@ export async function ingresarAlStock(id, { ubicacion, palletId = null }) {
     ingresadaEl: serverTimestamp(),
     tocado: serverTimestamp()
   });
+  if (aCuarentena > 0) {
+    lote.set(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', CUARENTENA), {
+      codigo: CUARENTENA,
+      depositoId: EMPRESA.deposito,
+      zona: 'Cuarentena',
+      tipo: 'cuarentena',
+      capacidadPallets: 999,
+      estado: 'activa',
+      noSeVende: true,
+      permiteMezclaSku: true,
+      permiteMezclaLote: true,
+      tocado: serverTimestamp()
+    }, { merge: true });
+  }
+
   await mandarLote(lote, (e) => (
     /permission|PERMISSION_DENIED|already exists|insufficient/i.test(String(e?.message || e))
       ? new Error('Esta carga ya se ingresó al stock. No entró dos veces.')
       : e
   ));
-  return entraron;
+  return { entraron, aCuarentena };
 }
 
 // ----------------------------------------------------------------- leer

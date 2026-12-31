@@ -165,16 +165,50 @@ export async function claseABC({ cuantos = 600 } = {}) {
  * de contar. Por eso el Bro puede sumar una línea de algo que apareció en un
  * hueco donde el sistema no tenía nada (ver `sumarLoQueAparecio`).
  */
-export async function queEntraEnElAlcance({ alcance, alcanceRef = [] }) {
+export async function queEntraEnElAlcance({ alcance, alcanceRef = [], conVacias = true }) {
   const todas = await existencias();
-  if (alcance === 'deposito') return todas;
+
+  /**
+   * LAS POSICIONES VACÍAS ENTRAN AL CONTEO.
+   *
+   * Un inventario que sólo recorre lo que el sistema cree ocupado encuentra, en
+   * el mejor de los casos, que falta algo. Lo que SOBRA no lo encuentra nunca:
+   * la mercadería que está en un hueco donde el sistema no tiene nada aparece
+   * de casualidad, meses después, cuando alguien pasa y la ve. Y es la mitad
+   * del valor de contar, porque esa mercadería existe, ocupa lugar y está
+   * comprada.
+   *
+   * Por eso la hoja de ruta lleva al Bro también a los huecos que la plataforma
+   * da por vacíos, con una línea sin producto: ahí no hay nada que contar, hay
+   * algo que confirmar. Confirmar que un hueco está vacío es trabajo, y lleva
+   * diez segundos.
+   *
+   * Un hueco vacío NO es una línea de cero: es una línea sin producto, y por
+   * eso `sku` viene en null. Null no es cero.
+   */
+  const conLasVacias = async (dentro, cuales) => {
+    if (!conVacias) return dentro;
+    const ocupadas = new Set(dentro.map((e) => e.ubicacion));
+    const ubis = await listarUbicaciones();
+    const vacias = ubis
+      .filter((u) => u.estado !== 'bloqueada' && !ocupadas.has(u.codigo) && (!cuales || cuales.has(u.codigo)))
+      .map((u) => ({
+        llave: `${u.codigo}__VACIA`, ubicacion: u.codigo, palletId: null,
+        sku: null, loteId: null, vencimiento: null, cantidad: 0, vacia: true
+      }));
+    return [...dentro, ...vacias];
+  };
+
+  if (alcance === 'deposito') return conLasVacias(todas, null);
 
   if (alcance === 'zona') {
     const ubis = await listarUbicaciones();
     const dentro = new Set(ubis.filter((u) => alcanceRef.includes(u.zona)).map((u) => u.codigo));
-    return todas.filter((e) => dentro.has(e.ubicacion));
+    return conLasVacias(todas.filter((e) => dentro.has(e.ubicacion)), dentro);
   }
-  if (alcance === 'ubicaciones') return todas.filter((e) => alcanceRef.includes(e.ubicacion));
+  if (alcance === 'ubicaciones') {
+    return conLasVacias(todas.filter((e) => alcanceRef.includes(e.ubicacion)), new Set(alcanceRef));
+  }
   if (alcance === 'productos' || alcance === 'listado') return todas.filter((e) => alcanceRef.includes(e.sku));
   if (alcance === 'abc') {
     const clase = await claseABC();
@@ -220,9 +254,14 @@ export async function abrirConteo({ alcance, alcanceRef = [], modo = 'ciego', as
       lineaId: e.llave,
       ubicacion: e.ubicacion,
       palletId: e.palletId || SIN_PALLET,
-      sku: e.sku,
-      loteId: e.loteId || SIN_LOTE,
+      sku: e.sku ?? null,
+      loteId: e.sku ? (e.loteId || SIN_LOTE) : null,
       vencimiento: e.vencimiento ?? null,
+      // Un hueco que la plataforma da por vacío: no hay nada que contar, hay
+      // que confirmar que está vacío. Si aparece algo, se suma con
+      // `sumarLoQueAparecio`, que es el camino que ya existía para la
+      // mercadería fantasma.
+      vacia: !!e.vacia,
       // La foto al abrir queda sólo para el informe. La que manda es la que se
       // saca al contar, en `esperado`.
       esperadoAlAbrir: e.cantidad,
@@ -268,6 +307,14 @@ export async function contarLinea(id, lineaId, { contado, observacion = null, re
   const d = await getDoc(ref);
   if (!d.exists()) throw new Error('Esa línea no es de este conteo.');
   const l = d.data();
+
+  // UN HUECO VACÍO SE CONFIRMA, NO SE CUENTA. La línea no tiene producto, así
+  // que un número ahí no quiere decir nada: si apareció mercadería, se suma
+  // con `sumarLoQueAparecio`, que pide qué producto y qué lote es. Esa es la
+  // mercadería fantasma, y es el motivo por el que el Bro pasa por el hueco.
+  if (l.vacia && n > 0) {
+    throw new Error(`${l.ubicacion} figura vacía. Si apareció algo, agregalo con "Apareció algo acá" y decí qué producto es: así queda con su lote y su número, no como una cantidad suelta.`);
+  }
 
   // LA FOTO SE SACA ACÁ, en el momento de contar, no cuando se abrió el conteo.
   //
@@ -533,6 +580,7 @@ export async function ajustarLinea(id, lineaId) {
   if (!d.exists()) throw new Error('Esa línea no es de este conteo.');
   const l = d.data();
 
+  if (l.vacia) return { movio: false, porque: 'era un hueco vacío confirmado' };
   if (l.ajustada) throw new Error('Esa línea ya se ajustó. No se ajusta dos veces.');
   if (l.contado === null || l.contado === undefined) throw new Error('Esa línea todavía no se contó.');
   if (l.diferencia === 0) return { movio: false, porque: 'no hay diferencia' };

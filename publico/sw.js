@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
 // suben por FTP los archivos cambiados. Nada más.
-const VERSION = '2.15.0';
+const VERSION = '2.16.0';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 

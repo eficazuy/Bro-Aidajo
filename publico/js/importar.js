@@ -23,10 +23,17 @@ const COLUMNAS_PRODUCTO = [
   { campo: 'unidadesPorPresentacion', rotulo: 'Unidades que trae el bulto', palabras: ['unidades_por_presentacion', 'unidadesporpresentacion', 'unidades por bulto', 'unidades', 'contenido'] },
   { campo: 'barcodePresentacion', rotulo: 'Código de barras del bulto', palabras: ['codigo_barras_presentacion', 'codigo de barras caja', 'barcode caja', 'ean caja', 'dun'] },
   { campo: 'presentacion', rotulo: 'Cómo viene embalado', palabras: ['presentacion', 'bulto', 'embalaje'] },
-  { campo: 'barcode', rotulo: 'Código de barras de la unidad', palabras: ['codigo_barras', 'codigo de barras', 'barcode', 'ean', 'codigo'] },
+  // "CÓDIGO" A SECAS ES EL SKU, NO EL CÓDIGO DE BARRAS.
+  //
+  // Estaba entre las palabras del código de barras, y arriba del SKU en esta
+  // lista, así que la planilla más común que existe -"Código; Descripción"-
+  // entraba con el código del artículo tomado como código de barras, y la
+  // plataforma contestaba que faltaba el SKU. El que escribe una columna de
+  // códigos de barras la escribe con todas las letras, o la llama EAN o DUN.
+  { campo: 'barcode', rotulo: 'Código de barras de la unidad', palabras: ['codigo_barras', 'codigo de barras', 'barcode', 'ean'] },
   { campo: 'unidadBase', rotulo: 'Unidad', palabras: ['unidad_base', 'unidad base', 'unidad', 'um'] },
   { campo: 'descripcion', rotulo: 'Descripción', palabras: ['descripcion', 'detalle', 'nombre', 'articulo', 'producto'] },
-  { campo: 'sku', rotulo: 'SKU', palabras: ['sku', 'codigo_articulo', 'cod articulo', 'codart', 'articulo', 'item', 'referencia'] },
+  { campo: 'sku', rotulo: 'SKU', palabras: ['sku', 'codigo_articulo', 'cod articulo', 'codart', 'codigo', 'articulo', 'item', 'referencia'] },
   { campo: 'controlaLote', rotulo: 'Lleva lote', palabras: ['controla_lote', 'lleva lote', 'lote'] },
   { campo: 'controlaVencimiento', rotulo: 'Lleva vencimiento', palabras: ['controla_vencimiento', 'vencimiento', 'vence'] },
   { campo: 'peso', rotulo: 'Peso', palabras: ['peso_kg', 'peso'] },
@@ -108,12 +115,34 @@ export function modeloDeClientes() {
 
 // ------------------------------------------------------------------- mirar
 /** Lee la planilla y dice qué entendió, SIN tocar nada. Lo que no se entiende se dice antes. */
-export function mirarPlanilla(texto, cual) {
+export function mirarPlanilla(texto, cual, correcciones = null) {
   const filas = leerCSV(texto);
   if (filas.length < 2) throw new Error('La planilla no tiene filas debajo del encabezado.');
   const columnas = cual === 'productos' ? COLUMNAS_PRODUCTO
     : cual === 'clientes' ? COLUMNAS_CLIENTE : COLUMNAS_UBICACION;
   const mapa = adivinarColumnas(filas[0], columnas);
+
+  // LO QUE ADIVINÓ SE PUEDE CORREGIR A MANO.
+  //
+  // Adivinar por el nombre de la columna acierta casi siempre y se equivoca
+  // justo donde más duele: la planilla de un proveedor que llama "Código" al
+  // código de barras, o "Artículo" a la descripción. Antes la única salida era
+  // editar la planilla afuera y volver a empezar; ahora la persona dice qué es
+  // cada columna y la plataforma la escucha, incluso para sacar una: pasar
+  // `null` deja esa columna sin usar.
+  if (correcciones) {
+    for (const [campo, i] of Object.entries(correcciones)) {
+      if (!columnas.some((c) => c.campo === campo)) continue;
+      if (i === null || i === undefined || i === '') { delete mapa[campo]; continue; }
+      const n = Number(i);
+      if (!Number.isInteger(n) || n < 0 || n >= filas[0].length) {
+        throw new Error(`La planilla no tiene una columna número ${i}: tiene ${filas[0].length}.`);
+      }
+      // Dos campos no pueden salir de la misma columna: el que la toma, la toma.
+      for (const [otro, j] of Object.entries(mapa)) if (otro !== campo && j === n) delete mapa[otro];
+      mapa[campo] = n;
+    }
+  }
   const obligatorias = cual === 'productos' ? ['sku', 'descripcion']
     : cual === 'clientes' ? ['clienteId', 'nombre', 'direcciones'] : ['codigo'];
   const faltan = obligatorias.filter((c) => !(c in mapa));
@@ -136,8 +165,21 @@ export async function importarProductos(filas) {
     const sku = String(f.sku || '').trim().toUpperCase();
     try {
       if (!sku) throw new Error('la fila no trae SKU');
-      const unidadBase = (String(f.unidadBase || 'UN').trim().toUpperCase().slice(0, 2) === 'KG') ? 'KG'
-        : UNIDADES_BASE.includes(String(f.unidadBase || '').trim().toUpperCase()) ? String(f.unidadBase).trim().toUpperCase() : 'UN';
+      // UNA UNIDAD QUE NO SE CONOCE RECHAZA LA FILA.
+      //
+      // Antes cualquier cosa que no fuera KG caía en UN sin decir una palabra:
+      // una columna que dice CJ -cajón, que es como lo escriben medio país-
+      // entraba como unidad, y de ahí en adelante todos los números de ese
+      // producto estaban contados en otra cosa. Sale más barato rechazar
+      // cincuenta filas que descubrirlo en el primer inventario.
+      const dijo = String(f.unidadBase ?? '').trim().toUpperCase();
+      const unidadBase = !dijo ? 'UN'
+        : dijo.slice(0, 2) === 'KG' ? 'KG'
+          : UNIDADES_BASE.includes(dijo) ? dijo
+            : null;
+      if (!unidadBase) {
+        throw new Error(`no se entiende la unidad "${f.unidadBase}". Las que la plataforma maneja son ${UNIDADES_BASE.join(', ')}. Si ese producto se mueve por bulto, la unidad es UN y el bulto va en la columna del embalaje.`);
+      }
 
       const presentaciones = [{ nombre: 'Unidad', barcode: f.barcode || null, unidades: 1, esBase: true }];
       if (String(f.presentacion || '').trim()) {

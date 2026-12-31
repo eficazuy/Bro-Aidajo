@@ -133,6 +133,27 @@ function editar(u, donde) {
     <p class="al-margen" style="margin:-6px 0 16px">
       El orden de recorrido es por dónde se pasa primero. Es lo que hace que preparar un pedido sea una sola vuelta y no ir y volver tres veces.
     </p>
+    <h3 class="titulito">Qué aguanta este hueco</h3>
+    <p class="al-margen" style="margin:-6px 0 14px">
+      Lo que se cargue acá se respeta al poner mercadería: el peso y la capacidad frenan, la altura avisa. Vacío es "no me lo dijeron", y entonces no se controla.
+    </p>
+    <div class="dos">
+      <label class="campo"><span>Peso máximo (kg)</span><input id="peso-max" value="${u?.pesoMax ?? ''}" inputmode="decimal" placeholder="Sin tope"></label>
+      <label class="campo"><span>Altura libre (cm)</span><input id="altura-max" value="${u?.alturaMax ?? ''}" inputmode="numeric" placeholder="Sin tope"></label>
+    </div>
+    <div class="dos">
+      <label class="campo"><span>De qué lado del pasillo</span>
+        <select id="lado">
+          <option value="">No me lo dijeron</option>
+          ${['izquierdo', 'derecho'].map((x) => `<option ${u?.lado === x ? 'selected' : ''}>${x}</option>`).join('')}
+        </select>
+      </label>
+    </div>
+    <label class="interruptor"><input type="checkbox" id="mezcla-sku" ${u?.permiteMezclaSku ? 'checked' : ''}><span>Acepta más de un producto adentro</span></label>
+    <label class="interruptor"><input type="checkbox" id="mezcla-lote" ${u?.permiteMezclaLote ? 'checked' : ''}><span>Acepta más de un lote del mismo producto</span></label>
+    <p class="al-margen" style="margin:6px 0 16px">
+      Un hueco de picking con dos productos adentro es un error de preparación esperando, y dos lotes en un hueco hacen imposible decir cuál salió.
+    </p>
     <label class="interruptor"><input type="checkbox" id="bloqueada" ${u?.estado === 'bloqueada' ? 'checked' : ''}><span>Bloqueada: no recibe mercadería</span></label>
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Guardar posición</button>
@@ -214,6 +235,13 @@ function editar(u, donde) {
         tipo: tapa.querySelector('#tipo').value,
         capacidadPallets: Math.trunc(Number(v('capacidad') || 1)),
         secuenciaPicking: v('secuencia') === '' ? null : Number(v('secuencia')),
+        // Vacío es null, que no es cero: sin tope de peso no se controla el
+        // peso, y poner cero no dejaría entrar nada.
+        pesoMax: v('peso-max') === '' ? null : Number(v('peso-max')),
+        alturaMax: v('altura-max') === '' ? null : Number(v('altura-max')),
+        lado: tapa.querySelector('#lado').value || null,
+        permiteMezclaSku: tapa.querySelector('#mezcla-sku').checked,
+        permiteMezclaLote: tapa.querySelector('#mezcla-lote').checked,
         estado: tapa.querySelector('#bloqueada').checked ? 'bloqueada' : 'activa'
       }, { esAlta });
       tapa.remove();

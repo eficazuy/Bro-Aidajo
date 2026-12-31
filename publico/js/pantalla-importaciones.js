@@ -407,6 +407,29 @@ async function contar(c, lineaId, donde) {
         : 'Contá lo que bajó del camión. El número del remito aparece recién cuando guardes.'}
     </p>
     <label class="campo"><span>Cuántos contaste</span><input id="cantidad" inputmode="decimal" autofocus></label>
+    <p class="al-margen" style="margin:-6px 0 14px">
+      El total de lo que bajó del camión, esté como esté. Abajo se parte.
+    </p>
+    <div class="dos">
+      <label class="campo"><span>Dañadas</span><input id="danadas" inputmode="numeric" placeholder="0"></label>
+      <label class="campo"><span>Rechazadas</span><input id="rechazadas" inputmode="numeric" placeholder="0"></label>
+    </div>
+    <p class="al-margen" style="margin:-6px 0 16px">
+      Lo dañado entra a <strong>cuarentena</strong>: existe y hay que reclamarlo, pero de ahí
+      no se vende. Lo rechazado <strong>no entra</strong>: se vuelve con el chofer y queda
+      anotado. Lo que no digas acá entra como bueno.
+    </p>
+    ${MODULOS.lotes ? `
+      <h3 class="titulito">El lote que de verdad vino</h3>
+      <p class="al-margen" style="margin:-6px 0 14px">
+        ${l.loteEsperado ? `El remito anuncia <strong>${esc(l.loteEsperado)}</strong>${l.vencimientoEsperado ? ` con vencimiento ${esc(l.vencimientoEsperado)}` : ''}.` : 'El remito no anuncia ningún lote.'}
+        Si la caja trae otro, escribilo: el día que haya que retirar un lote del mercado, los
+        clientes se buscan por este número.
+      </p>
+      <div class="dos">
+        <label class="campo"><span>Lote</span><input id="lote-real" value="${esc(l.loteReal || '')}" placeholder="${esc(l.loteEsperado || 'Como viene en la caja')}" autocomplete="off"></label>
+        <label class="campo"><span>Vence</span><input id="vence-real" type="date" value="${esc(l.vencimientoReal || '')}"></label>
+      </div>` : ''}
     <label class="campo"><span>Observación</span><input id="observacion" placeholder="Caja rota, mal etiquetado, lo que haga falta"></label>
     <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
     <button id="guardar" class="boton ancho">Guardar lo contado</button>
@@ -422,6 +445,10 @@ async function contar(c, lineaId, donde) {
     try {
       const fin = await contarLinea(c.importacionId, lineaId, {
         cantidadContada: tapa.querySelector('#cantidad').value,
+        dañadas: tapa.querySelector('#danadas').value.trim() || null,
+        rechazadas: tapa.querySelector('#rechazadas').value.trim() || null,
+        loteReal: tapa.querySelector('#lote-real')?.value.trim() || null,
+        vencimientoReal: tapa.querySelector('#vence-real')?.value || null,
         observacion: tapa.querySelector('#observacion').value.trim() || null,
         recontada: yaPidioRecuento
       });
@@ -463,10 +490,16 @@ function ingresar(c, donde) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
-      await ingresarAlStock(c.importacionId, { ubicacion: exigir(tapa.querySelector('#ubicacion'), 'a qué posición entra') });
+      const { aCuarentena } = await ingresarAlStock(c.importacionId, { ubicacion: exigir(tapa.querySelector('#ubicacion'), 'a qué posición entra') });
       tapa.remove();
       await pintarImportaciones(donde);
       verCarga(c.importacionId, donde);
+      // Lo dañado no se nombra al pasar: alguien tiene que ir a buscarlo a
+      // cuarentena y decidir qué se hace con eso.
+      if (aCuarentena > 0) {
+        avisar(donde.querySelector('#dicho') || donde,
+          `Entró todo. ${numero(aCuarentena)} ${aCuarentena === 1 ? 'unidad quedó' : 'unidades quedaron'} en CUARENTENA, que no se vende: hay que reclamarlas y decidir qué hacer.`, 'malo');
+      }
     } catch (e) {
       avisar(tapa.querySelector('#dicho'), e.message, 'malo');
       b.disabled = false;

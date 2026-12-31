@@ -21,11 +21,24 @@
 import {
   db, EMPRESA, MODULOS,
   doc, getDoc, getDocs, collection, query, where, orderBy, limit,
-  writeLote, increment, serverTimestamp, deleteDoc
+  writeLote, increment, serverTimestamp, deleteDoc, setDoc, updateDoc
 } from './nube.js';
 import { quienSoy } from './sesion.js';
 
 export const SIN_LOTE = 'SIN-LOTE';
+
+/**
+ * LA POSICIÓN DONDE ESPERA LO QUE NO SE PUEDE VENDER.
+ *
+ * Lo que llega dañado existe: ocupa lugar, está comprado y hay que reclamarlo.
+ * Lo que no puede es estar disponible. Va a una posición de tipo `cuarentena`,
+ * que `loQueSePuedeVender` ya frena, y queda a la vista de cualquiera que
+ * mire el depósito, en vez de escondido en una observación que nadie lee.
+ *
+ * El nombre está acá y no escrito a mano en cada archivo porque la recepción,
+ * el inventario y los pedidos tienen que hablar de la misma posición.
+ */
+export const CUARENTENA = 'CUARENTENA';
 export const SIN_PALLET = 'SIN-PALLET';
 
 export const MOTIVOS_DE_AJUSTE = ['Rotura', 'Faltante', 'Sobrante', 'Error al cargar', 'Mal etiquetado', 'Otro'];
@@ -115,7 +128,7 @@ export function registrarMovimiento({
   tipo, sku, cantidad, loteId = SIN_LOTE, desde = null, hacia = null,
   presentacion = null, bultos = null, motivo = null, vencimiento = null, ref = null,
   liberaReserva = false, clave: claveDada = null, lote: loteDeAfuera = null,
-  producto = null
+  producto = null, permisoDeSalida = false
 }) {
   const verbo = TIPOS[tipo];
   if (!verbo) throw new Error(`No existe el movimiento "${tipo}".`);
@@ -123,6 +136,26 @@ export function registrarMovimiento({
   const c = Number(cantidad);
   if (!Number.isFinite(c) || c <= 0) throw new Error('La cantidad tiene que ser mayor que cero.');
   if (tipo === 'ajuste' && !motivo) throw new Error('Un ajuste sin motivo no se guarda: es el único movimiento donde el stock cambia sin que entre ni salga mercadería.');
+
+  // LO QUE EL OPERARIO NO DECIDE SOLO.
+  //
+  // Un ajuste cambia el stock sin que entre ni salga mercadería: es la única
+  // herramienta con la que se tapa cualquier diferencia, y por eso no la maneja
+  // el que cuenta. Y un despacho sin pedido saca mercadería del depósito sin
+  // que quede nada que lo explique. Las dos cosas estaban al alcance de la
+  // mano en el celular.
+  //
+  // No se esconde el botón: el Bro sigue pudiendo decir "acá hay una rotura",
+  // pero eso entra como SOLICITUD y la aprueba el encargado. Lo mismo se frena
+  // en la regla de la base, que es lo que de verdad lo impide; esto es para que
+  // el mensaje diga qué hacer en vez de "no tenés permiso".
+  const soyElBro = quienSoy.cache?.rol === 'bro';
+  if (soyElBro && tipo === 'ajuste' && !ref?.conteoId && !ref?.ajusteId) {
+    throw new Error('Un ajuste lo aprueba el encargado. Mandalo como solicitud: decí qué pasó y él lo resuelve desde la oficina.');
+  }
+  if (soyElBro && tipo === 'despacho' && !ref?.pedidoId && !permisoDeSalida) {
+    throw new Error('Sacar mercadería del depósito sin un pedido necesita permiso del encargado. Si es una devolución o una salida de verdad, que te la mande como tarea.');
+  }
   if ((verbo.exige === 'ambos' || verbo.exige === 'desde') && !desde) throw new Error('Falta de dónde sale.');
   if ((verbo.exige === 'ambos' || verbo.exige === 'hacia') && !hacia) throw new Error('Falta a dónde va.');
   if (verbo.exige === 'uno' && !desde && !hacia) throw new Error('Falta de dónde sale o a dónde va.');
@@ -289,6 +322,213 @@ export async function hayDondeSacar({ ubicacion, palletId, sku, loteId, cantidad
   // que está reservado.
   const reservado = d.exists() ? (d.data().reservado || 0) : 0;
   return { alcanza: tiene >= cantidad, tiene, miro, reservado, libre: Math.max(0, tiene - reservado) };
+}
+
+// ------------------------------------------------- las solicitudes de ajuste
+/**
+ * EL OPERARIO PIDE, EL ENCARGADO RESUELVE.
+ *
+ * El que está parado frente al rack es el único que ve la rotura, así que es el
+ * único que la puede reportar: sacarle esa posibilidad sería perder el dato y
+ * empujarlo a arreglarlo por su cuenta, que es lo que nadie quiere. Lo que no
+ * puede es cambiar el stock él mismo, porque un ajuste es la herramienta con la
+ * que se tapa cualquier diferencia.
+ *
+ * La solicitud queda firmada por él, con lo que vio, y el encargado la aprueba
+ * o la rechaza desde la oficina. Recién ahí se mueve el stock, y el movimiento
+ * queda firmado por el encargado con la solicitud colgada: el libro contesta
+ * quién lo vio y quién lo aprobó, que son dos personas distintas a propósito.
+ */
+export async function pedirAjuste({ sku, cantidad, loteId = SIN_LOTE, ubicacion, palletId = SIN_PALLET, motivo, observacion = null, haciaArriba = false }) {
+  if (!sku) throw new Error('Falta el producto.');
+  if (!motivo) throw new Error('Decí qué pasó: sin motivo el encargado no puede resolver nada.');
+  const c = Number(cantidad);
+  if (!Number.isFinite(c) || c <= 0) throw new Error('La cantidad tiene que ser mayor que cero.');
+  const yo = quienSoy.cache;
+  if (!yo) throw new Error('No se sabe quién sos: volvé a entrar.');
+
+  const id = `AJ-${Date.now().toString(36).toUpperCase()}`;
+  await setDoc(doc(db, 'empresas', EMPRESA.id, 'ajustesPedidos', id), {
+    ajusteId: id,
+    depositoId: EMPRESA.deposito,
+    sku,
+    loteId,
+    ubicacion,
+    palletId,
+    cantidad: c,
+    haciaArriba: !!haciaArriba,
+    motivo,
+    observacion: observacion || null,
+    estado: 'pedido',
+    pedidoPor: { uid: yo.uid, nombre: yo.nombre || null, numeroBro: yo.numeroBro ?? null },
+    pedidoEl: serverTimestamp(),
+    resueltoPor: null,
+    resueltoEl: null,
+    porque: null
+  });
+  return { ajusteId: id };
+}
+
+/** El encargado la aprueba y ahí sí se mueve el stock, con la solicitud colgada. */
+export async function aprobarAjuste(ajusteId) {
+  if (!ajusteId) throw new Error('¿Qué solicitud?');
+  const ref = doc(db, 'empresas', EMPRESA.id, 'ajustesPedidos', ajusteId);
+  const d = await getDoc(ref);
+  if (!d.exists()) throw new Error('No existe esa solicitud.');
+  const a = d.data();
+  if (a.estado !== 'pedido') throw new Error(`Esa solicitud ya está ${a.estado}. No se resuelve dos veces.`);
+
+  const donde = { ubicacion: a.ubicacion, palletId: a.palletId || SIN_PALLET };
+  const { promesa } = registrarMovimiento({
+    tipo: 'ajuste',
+    sku: a.sku,
+    cantidad: a.cantidad,
+    loteId: a.loteId,
+    motivo: a.motivo,
+    desde: a.haciaArriba ? null : donde,
+    hacia: a.haciaArriba ? donde : null,
+    // La clave la pone la solicitud: aprobar dos veces con mala red choca
+    // contra el primer movimiento y la base lo rechaza.
+    clave: `AJ-${ajusteId}`,
+    ref: { ajusteId }
+  });
+  await promesa;
+  await updateDoc(ref, {
+    estado: 'aprobado',
+    resueltoPor: { uid: quienSoy.cache?.uid || null, nombre: quienSoy.cache?.nombre || null },
+    resueltoEl: serverTimestamp()
+  });
+  return { ajusteId };
+}
+
+/** O la rechaza, diciendo por qué: el que la pidió tiene que poder leerlo. */
+export async function rechazarAjuste(ajusteId, porque) {
+  if (!String(porque || '').trim()) throw new Error('Decile por qué no: una solicitud rechazada sin motivo vuelve mañana igual.');
+  const ref = doc(db, 'empresas', EMPRESA.id, 'ajustesPedidos', ajusteId);
+  const d = await getDoc(ref);
+  if (!d.exists()) throw new Error('No existe esa solicitud.');
+  if (d.data().estado !== 'pedido') throw new Error('Esa solicitud ya se resolvió.');
+  await updateDoc(ref, {
+    estado: 'rechazado',
+    porque: String(porque).trim(),
+    resueltoPor: { uid: quienSoy.cache?.uid || null, nombre: quienSoy.cache?.nombre || null },
+    resueltoEl: serverTimestamp()
+  });
+}
+
+export async function solicitudesDeAjuste({ soloPendientes = true } = {}) {
+  const r = await getDocs(query(
+    collection(db, 'empresas', EMPRESA.id, 'ajustesPedidos'), orderBy('pedidoEl', 'desc')
+  ));
+  const todas = r.docs.map((x) => ({ ajusteId: x.id, ...x.data() }));
+  return soloPendientes ? todas.filter((x) => x.estado === 'pedido') : todas;
+}
+
+/**
+ * ¿ENTRA ACÁ? CAPACIDAD, PESO, ALTURA Y MEZCLAS, EN UN SOLO LUGAR.
+ *
+ * La plataforma guardaba el tope de peso de cada posición, su altura máxima y
+ * si acepta mezclar productos o lotes, y después no los miraba nadie: entraron
+ * dos pallets donde cabe uno, y un hueco de 400 kg se cargó con 500. Un dato
+ * que se pide, se guarda y no se usa es peor que no tenerlo, porque el que lo
+ * cargó cree que la plataforma lo está cuidando.
+ *
+ * Por qué importa cada uno, que es lo que decide qué se frena y qué se avisa:
+ *
+ * - LA CAPACIDAD y EL PESO se frenan. Un rack que aguanta de más no avisa: se
+ *   dobla el larguero y se cae el nivel de arriba. Es el único renglón de esta
+ *   lista donde se lastima a alguien.
+ * - LA MEZCLA DE PRODUCTOS se frena donde está prohibida. Un hueco de picking
+ *   con dos productos adentro es un error de preparación esperando: el que
+ *   viene a buscar agarra del montón que tiene más cerca.
+ * - LA MEZCLA DE LOTES se frena igual, y por lo mismo: dos lotes en un hueco
+ *   hacen imposible decir cuál salió, y el día del retiro no hay a quién
+ *   avisarle.
+ * - LA ALTURA se avisa y no se frena: la altura del pallet se mide a ojo y
+ *   cambia con lo que se le sube encima. Frenar con un dato que nadie puede
+ *   medir bien es frenar a la persona equivocada.
+ *
+ * Esto NO va adentro de `registrarMovimiento`: ese tiene que poder anotar sin
+ * señal y sin leer nada. Va acá, en la puerta de cada pantalla que pone
+ * mercadería en un hueco, y pide señal a propósito. Sin señal no revisa y deja
+ * pasar: el movimiento queda firmado en el libro igual, y el libro manda.
+ */
+export async function revisarQueEntre({ ubicacion, palletId = SIN_PALLET, sku, loteId = SIN_LOTE, cantidad, producto = null, pallets = 0 }) {
+  if (!ubicacion) return { reviso: false, avisos: [] };
+  const ref = doc(db, 'empresas', EMPRESA.id, 'ubicaciones', ubicacion);
+  // SIN SEÑAL NO SE REVISA, Y SE DEJA PASAR.
+  //
+  // Esta lectura pide servidor. Sin señal el SDK contesta con lo que tenga
+  // guardado, y si de esa posición no tiene nada, directamente falla. Dejar que
+  // ese error suba frenaba al Bro en el fondo del depósito por una
+  // comprobación de capacidad: el trabajo se paraba por querer cuidarlo.
+  //
+  // Lo que importa del movimiento -que quede firmado en el libro- no necesita
+  // esta lectura. Así que cuando no se pudo mirar, no se revisa y se sigue.
+  let u;
+  try {
+    u = await getDoc(ref);
+  } catch {
+    return { reviso: false, avisos: [] };
+  }
+  if (!u.exists()) {
+    if (u.metadata?.fromCache) return { reviso: false, avisos: [] };
+    throw new Error(`La posición ${ubicacion} no existe. Fijate la etiqueta.`);
+  }
+  const d = u.data();
+  if (d.estado === 'bloqueada') throw new Error(`${ubicacion} está bloqueada: ahí no entra nada hasta que la liberen.`);
+
+  // Un pallet más del que entra. Se cuenta con lo que la posición tiene
+  // anotado, que es lo mismo que ve la pantalla.
+  if (pallets > 0 && Number.isFinite(d.capacidadPallets)) {
+    const ocupados = d.ocupados || 0;
+    if (ocupados + pallets > d.capacidadPallets) {
+      throw new Error(`En ${ubicacion} entran ${d.capacidadPallets} ${d.capacidadPallets === 1 ? 'pallet' : 'pallets'} y ya hay ${ocupados}. Buscá otro hueco.`);
+    }
+  }
+
+  const avisos = [];
+  const necesitaMirarAdentro = d.permiteMezclaSku === false || d.permiteMezclaLote === false
+    || Number.isFinite(d.pesoMax) || Number.isFinite(d.alturaMax);
+  if (!necesitaMirarAdentro || !sku) return { reviso: true, avisos };
+
+  let hay;
+  try {
+    hay = await getDocs(query(
+      collection(db, 'empresas', EMPRESA.id, 'existencias'), where('ubicacion', '==', ubicacion)
+    ));
+  } catch {
+    return { reviso: false, avisos };
+  }
+  const adentro = hay.docs.map((x) => x.data()).filter((e) => (e.cantidad || 0) > 0);
+
+  if (d.permiteMezclaSku === false) {
+    const otro = adentro.find((e) => e.sku !== sku);
+    if (otro) throw new Error(`En ${ubicacion} ya hay ${otro.sku} y esa posición no mezcla productos. Buscá un hueco vacío o uno del mismo producto.`);
+  }
+  if (d.permiteMezclaLote === false && loteId && loteId !== SIN_LOTE) {
+    const otro = adentro.find((e) => e.sku === sku && e.loteId && e.loteId !== loteId);
+    if (otro) throw new Error(`En ${ubicacion} ya hay otro lote de ${sku} y esa posición no mezcla lotes: con dos lotes en un hueco no se puede decir cuál salió.`);
+  }
+  if (Number.isFinite(d.pesoMax) && d.pesoMax > 0) {
+    const porUnidad = Number(producto?.peso);
+    if (Number.isFinite(porUnidad) && porUnidad > 0) {
+      // Lo que ya hay pesa lo que pesa cada cosa que hay, y de eso sólo se sabe
+      // el peso del producto que se está moviendo: del resto se toma lo que la
+      // existencia tenga anotado y, si no hay nada, no se inventa.
+      const yaHay = adentro.reduce((a, e) => a + (e.sku === sku ? (e.cantidad || 0) * porUnidad : (e.cantidad || 0) * (Number(e.pesoUnitario) || 0)), 0);
+      const suma = yaHay + cantidad * porUnidad;
+      if (suma > d.pesoMax) {
+        throw new Error(`En ${ubicacion} el tope es ${d.pesoMax} kg y esto lo deja en ${Math.round(suma)} kg. Repartilo en otro hueco.`);
+      }
+    }
+  }
+  if (Number.isFinite(d.alturaMax) && d.alturaMax > 0 && Number.isFinite(Number(producto?.alturaCm))) {
+    if (Number(producto.alturaCm) > d.alturaMax) {
+      avisos.push(`En ${ubicacion} la altura libre es ${d.alturaMax} cm y esto mide ${producto.alturaCm}: fijate que entre antes de subirlo.`);
+    }
+  }
+  return { reviso: true, avisos };
 }
 
 /**
