@@ -2,6 +2,10 @@
 AddType application/javascript .js
 AddType application/manifest+json .webmanifest
 
-<FilesMatch "sw\.js$">
-  Header set Cache-Control "no-cache, no-store, must-revalidate"
-</FilesMatch>
+# El `Header` envuelto, porque si el servidor no tiene mod_headers prendido la
+# directiva suelta no da un aviso: tira error 500 y el sitio entero no abre.
+<IfModule mod_headers.c>
+  <FilesMatch "sw\.js$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+</IfModule>

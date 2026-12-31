@@ -2,8 +2,22 @@
 
 ## 1. Publicar
 
-Se sube **el contenido de `publico/`** por FTP a la raíz del sitio. Nada más: ni `docs/`,
-ni `clientes/`, ni `.git`. No hay que compilar, ni instalar, ni correr ningún comando antes.
+Se sube **el contenido de `publico/`** por FTP, a la raíz del sitio o a una carpeta propia
+(`sofisticado.uy/bro`, por ejemplo: todas las rutas son relativas y la plataforma anda igual).
+Nada más: ni `docs/`, ni `pruebas/`, ni `clientes/`, ni `.git`. No hay que compilar, ni
+instalar, ni correr ningún comando antes.
+
+En lugar de `publico/js/config.js`, que tiene los PONER, se sube el archivo del cliente
+renombrado a `config.js`. Es el único archivo que cambia entre un cliente y otro.
+
+Dos que se pasan por alto: **`.htaccess` empieza con punto**, así que el programa de FTP puede
+no mostrarlo si no tiene prendido "ver archivos ocultos", y es el que impide que el service
+worker se sirva viejo. Y **`sw.js` se sube siempre, y último**.
+
+**Una carpeta nueva al lado de una instalación vieja:** si en la raíz del mismo dominio quedó
+un service worker de antes, ese alcanza también a la carpeta nueva hasta que el de la carpeta
+toma el control, que es en la primera visita. Si algo se ve raro la primera vez, una recarga
+forzada (Ctrl+Shift+R) lo arregla; en el celular, cerrar la pestaña y volver a abrir.
 
 Lo que se sube la primera vez es todo. Después, sólo los archivos que cambiaron, **más
 siempre `sw.js`**, porque es el que avisa a los celulares que hay una versión nueva.
