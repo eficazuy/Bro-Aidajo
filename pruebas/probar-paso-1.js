@@ -127,8 +127,12 @@ try {
   await pc.fill('#correo', 'jefe@acme.uy');
   await pc.fill('#clave', 'una-clave-larga');
   await pc.click('#entrar');
-  await pc.waitForSelector('text=El equipo', { timeout: 20000 });
+  // La primera pantalla del encargado es el tablero de hoy, así que al equipo
+  // se entra desde la navegación, igual que lo hace él.
+  await pc.waitForSelector('[data-ir="equipo"]', { timeout: 20000 });
   afirmar(true, 'el admin entra');
+  await pc.click('[data-ir="equipo"]');
+  await pc.waitForSelector('text=El equipo', { timeout: 20000 });
   // Se espera a que la lista termine de dibujarse: leerla apenas aparece el
   // título la encuentra vacía por carrera, y eso es una falla de la prueba y no
   // de la plataforma. Pasó una vez y dio una falla mentirosa.

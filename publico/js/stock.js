@@ -75,6 +75,17 @@ const oyentes = [];
 export function alFallarUnaEscritura(f) { oyentes.push(f); }
 const avisarFalla = (e, mov) => oyentes.forEach((f) => f(e, mov));
 
+const mirones = [];
+/**
+ * Para enterarse de que se hizo un trabajo, apenas se hizo.
+ *
+ * Es lo que deja que una tarea se cierre sola con el movimiento que la cumple,
+ * sin que el motor sepa qué es una tarea. El motor avisa lo que hizo; el que
+ * quiera hacer algo con eso, que escuche.
+ */
+export function alEscribirUnMovimiento(f) { mirones.push(f); }
+const avisarTrabajo = (mov) => mirones.forEach((f) => { try { f(mov); } catch { /* el motor no se cae por un mirón */ } });
+
 // ------------------------------------------------------------ el movimiento
 /**
  * Escribe un movimiento en el libro y mueve las existencias que toque.
@@ -142,6 +153,8 @@ export function registrarMovimiento({
   };
   if (verbo.resta && desde) tocar(desde, -1);
   if (verbo.suma && hacia) tocar(hacia, +1);
+
+  avisarTrabajo(movimiento);
 
   const promesa = lote.commit().catch((e) => {
     avisarFalla(e, movimiento);

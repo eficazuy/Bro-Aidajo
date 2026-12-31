@@ -31,7 +31,12 @@ export function revisarProducto(p, { esAlta }) {
   return sku;
 }
 
-export async function guardarProducto(p, { esAlta }) {
+/**
+ * `porTarea` es el número de la tarea con la que el encargado pidió esto.
+ * Viaja adentro del documento porque las reglas la leen de ahí: mandar la
+ * tarea es dar el permiso, y el permiso vale para esta alta y nada más.
+ */
+export async function guardarProducto(p, { esAlta, porTarea = null }) {
   const sku = revisarProducto(p, { esAlta });
 
   // EL SKU NO SE CAMBIA NUNCA. Cada movimiento viejo lo nombra; si cambiara,
@@ -42,7 +47,7 @@ export async function guardarProducto(p, { esAlta }) {
   if (esAlta && ya.exists()) throw new Error(`Ya hay un producto con el SKU ${sku}: "${ya.data().descripcion}".`);
   if (!esAlta && !ya.exists()) throw new Error(`No existe ningún producto con el SKU ${sku}.`);
 
-  await reservarCodigos(sku, p.presentaciones || [], ya.exists() ? ya.data() : null);
+  await reservarCodigos(sku, p.presentaciones || [], ya.exists() ? ya.data() : null, porTarea);
 
   const datos = {
     sku,
@@ -64,6 +69,7 @@ export async function guardarProducto(p, { esAlta }) {
     stockMinimo: p.stockMinimo ?? null,
     precio: MODULOS.precios ? (p.precio ?? null) : null,
     activo: p.activo !== false,
+    porTarea: porTarea || null,
     tocado: serverTimestamp()
   };
   if (esAlta) datos.creado = serverTimestamp();
@@ -103,7 +109,7 @@ export async function dueñoDelCodigo(codigo) {
   return d.exists() ? { codigo: c, ...d.data() } : null;
 }
 
-async function reservarCodigos(sku, presentaciones, anterior) {
+async function reservarCodigos(sku, presentaciones, anterior, porTarea = null) {
   const nuevos = presentaciones.map((p) => ({ codigo: limpiarCodigo(p.barcode), unidades: p.unidades ?? null })).filter((x) => x.codigo);
 
   for (const n of nuevos) {
@@ -122,7 +128,7 @@ async function reservarCodigos(sku, presentaciones, anterior) {
     // quedaba afuera por un documento que ya decía lo mismo.
     if (anterior?.barcodes?.includes(n.codigo)) continue;
     lote.set(doc(db, 'empresas', EMPRESA.id, 'barcodes', n.codigo), {
-      tipo: 'producto', ref: sku, unidades: n.unidades, creado: serverTimestamp()
+      tipo: 'producto', ref: sku, unidades: n.unidades, porTarea: porTarea || null, creado: serverTimestamp()
     });
     hayQueEscribir = true;
   }

@@ -12,11 +12,13 @@ import {
   desarmarPallet, cerrarPallet, abrirPallet, armarPallet
 } from './pallets.js';
 import { esc, numero, avisar, hoja, vacio } from './ui.js';
+import { laQueSirvePara } from './tareas.js';
 import { ir } from './terminal.js';
 
 let productos = [];
 let ubicaciones = [];
 let puedoTocarElMaestro = false;
+let tareasConPermiso = [];
 
 const describir = (sku) => productos.find((x) => x.sku === sku)?.descripcion || sku;
 
@@ -26,7 +28,16 @@ export async function pintarCosa(pantalla, { arg, yo }) {
   // oficina. Si no se pudo leer, se asume que no: más vale no ofrecer un botón
   // que las reglas van a rechazar.
   const config = await configDeLaEmpresa();
-  puedoTocarElMaestro = yo?.rol === 'admin' || config.brosDanAltas === true;
+
+  // MANDAR LA TAREA ES DAR EL PERMISO: aunque el interruptor general esté
+  // apagado, el Bro da de alta lo que el encargado le pidió por una tarea. Si
+  // no fuera así, el encargado manda "dale de alta el código de la caja" y al
+  // Bro le salta que las altas las hace el encargado, que es justo lo que el
+  // encargado acaba de decidir que no.
+  tareasConPermiso = MODULOS.tareas
+    ? await (await import('./tareas.js')).tareasQueDejanAltas(yo?.numeroBro ?? null)
+    : [];
+  puedoTocarElMaestro = yo?.rol === 'admin' || config.brosDanAltas === true || tareasConPermiso.length > 0;
 
   const r = await resolver(arg, { productos, ubicaciones });
 
@@ -450,7 +461,7 @@ function sumarCodigo(pantalla, prod) {
       await guardarProducto({
         ...prod,
         presentaciones: [...(prod.presentaciones || []), { nombre, barcode: codigo, unidades, esBase: false }]
-      }, { esAlta: false });
+      }, { esAlta: false, porTarea: laQueSirvePara(tareasConPermiso, prod.sku) });
 
       productos = await listarProductos();
       tapa.remove();
@@ -479,7 +490,8 @@ function renombrar(pantalla, prod) {
     const b = tapa.querySelector('#guardar');
     b.disabled = true;
     try {
-      await guardarProducto({ ...prod, descripcion: tapa.querySelector('#descripcion').value }, { esAlta: false });
+      await guardarProducto({ ...prod, descripcion: tapa.querySelector('#descripcion').value },
+        { esAlta: false, porTarea: laQueSirvePara(tareasConPermiso, prod.sku) });
       productos = await listarProductos();
       tapa.remove();
       refrescar(pantalla, prod.sku);

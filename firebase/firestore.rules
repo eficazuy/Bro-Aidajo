@@ -55,8 +55,27 @@ service cloud.firestore {
     function brosDanAltas(empresa) {
       return config(empresa).brosDanAltas == true;
     }
-    // Mandar la tarea es dar el permiso: un Bro da de alta lo que el admin le
-    // pidió, aunque el interruptor general esté apagado.
+    // MANDAR LA TAREA ES DAR EL PERMISO. Si no, el encargado manda "dale de
+    // alta el código de la caja" y al Bro le salta que las altas las hace el
+    // encargado, que es exactamente lo que el encargado acaba de decidir que
+    // no. La orden vale sólo para lo que dice y para quien se la mandaron: la
+    // tarea tiene que estar abierta, ser para este Bro (o para nadie) y haber
+    // sido mandada con el permiso puesto. Se lee la tarea que el documento
+    // nombra, así que esto se paga sólo en las altas, que son pocas.
+    function laTarea(empresa, id) {
+      return get(/databases/$(base)/documents/empresas/$(empresa)/tareas/$(id)).data;
+    }
+    function tengoLaTarea(empresa, id) {
+      return exists(/databases/$(base)/documents/empresas/$(empresa)/tareas/$(id))
+        && laTarea(empresa, id).dejaDarAltas == true
+        && laTarea(empresa, id).estado in ['pendiente', 'en curso']
+        && (laTarea(empresa, id).paraBro == null || laTarea(empresa, id).paraBro == yo().numeroBro);
+    }
+    function meLoPidieronPorTarea(empresa) {
+      return 'porTarea' in request.resource.data
+        && request.resource.data.porTarea != null
+        && tengoLaTarea(empresa, request.resource.data.porTarea);
+    }
     function puedeDarAltas(empresa) {
       return soyAdmin(empresa) || (soyBro(empresa) && brosDanAltas(empresa));
     }
@@ -171,7 +190,8 @@ service cloud.firestore {
       // ------------------------------------------------------------- maestros
       match /productos/{sku} {
         allow read: if soyDe(empresa);
-        allow create, update: if puedeDarAltas(empresa);
+        allow create, update: if puedeDarAltas(empresa)
+          || (soyBro(empresa) && meLoPidieronPorTarea(empresa));
         allow delete: if false; // dar de baja es un campo, no un borrado: hay
                                 // movimientos viejos que nombran este SKU
       }
@@ -180,7 +200,8 @@ service cloud.firestore {
         allow read: if soyDe(empresa);
         // El id del documento ES el código, así que la base misma garantiza que
         // tenga un solo dueño: no hace falta ninguna regla para eso.
-        allow create: if puedeDarAltas(empresa);
+        allow create: if puedeDarAltas(empresa)
+          || (soyBro(empresa) && meLoPidieronPorTarea(empresa));
         allow update, delete: if soyAdmin(empresa);
       }
 
@@ -327,8 +348,13 @@ service cloud.firestore {
       match /tareas/{tarea} {
         allow read: if soyDe(empresa);
         allow create, delete: if soyAdmin(empresa);
-        // El Bro no manda tareas, pero sí cierra la suya.
-        allow update: if soyAdmin(empresa) || soyBro(empresa);
+        // El Bro no manda tareas, pero sí cierra la suya: eso es el trabajo
+        // hecho. Lo que no puede es darse permisos a sí mismo cambiándole a
+        // una tarea el interruptor de las altas, ni reescribir la orden.
+        allow update: if soyAdmin(empresa)
+          || (soyBro(empresa) && soloCambia([
+               'estado', 'cerradaPor', 'cerradaEl', 'cerradaCon', 'movimiento', 'tocado'
+             ]));
       }
 
       match /contadores/{contador} {

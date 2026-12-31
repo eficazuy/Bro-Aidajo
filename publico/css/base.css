@@ -291,6 +291,20 @@ p { margin: 0; }
 /* Una cifra que pide que la mires: diferencias de un control, stock en cero. */
 .cifra .dato.cuidado { color: var(--acento); }
 .cifra .rotulo { color: var(--tinta-suave); font-size: 14px; }
+/* El "de": 48 huecos DE 120. El total va chico porque el que mira quiere el
+   primero; el segundo es la referencia, no el dato. */
+.cifra .dato .de { font-size: 18px; font-weight: 600; color: var(--tinta-tenue); }
+
+/* Dos columnas que a los 900 pierden la gracia y se vuelven una: el encargado
+   mira el tablero en la computadora, pero a veces desde el celular en el piso. */
+.dos-columnas {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+}
+.dos-columnas h2 { font-size: 17px; margin: 0 0 14px; }
+@media (max-width: 900px) { .dos-columnas { grid-template-columns: 1fr; } }
 
 /* ---------------------------------------- un renglón que se puede tocar */
 .renglon.tocable {

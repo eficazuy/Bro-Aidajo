@@ -191,6 +191,14 @@ export async function cerrarControl(id) {
     cerradaEl: serverTimestamp(),
     tocado: serverTimestamp()
   });
+
+  // Controlar la carga era la tarea: queda hecha con el trabajo, no con un tilde.
+  if (MODULOS.tareas) {
+    try {
+      const { cerrarLasDe } = await import('./tareas.js');
+      await cerrarLasDe({ importacionId: id });
+    } catch { /* la tarea queda abierta y se ve abierta */ }
+  }
   return { diferencias: conDiferencia.length, lineas: todas.length };
 }
 

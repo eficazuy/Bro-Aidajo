@@ -776,12 +776,36 @@ ninguno obliga a volver sobre el anterior.
 | 5 ✅ | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
 | 5 bis ✅ | El terminal del Bro: cámara, buscador central, pallets y cargas | El celular del depósito |
 | 6 ✅ | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
-| 7 | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
+| 7 ✅ | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
 | 8 | **Módulo de pedidos**: clientes, pedidos, reserva, preparación con FEFO y recorrido, y el perfil vendedor | Va aparte y se puede apagar. Se construye último de lo funcional, pero el campo `reservado` y el módulo quedan previstos desde el paso 3 para no tocar las existencias dos veces |
 | 9 | Estética por temas | Lo último, con todo funcionando |
 
 Los lotes salieron del paso 2 porque son un módulo apagado de fábrica: entran con el paso 3,
 donde la existencia los necesita, y sólo si el cliente los prendió.
+
+### Lo que quedó andando del paso 7: las tareas y el tablero
+
+El encargado manda una orden corta con una cosa adentro y el Bro la ve en el celular; tocarla lo
+lleva al lugar donde se hace. Y el tablero de hoy es la primera pantalla al entrar: los
+movimientos del día, las tareas sin hacer, las cargas esperando, los inventarios abiertos y los
+huecos con algo adentro, **actualizándose solos**, sin botón de refrescar (un botón de refrescar
+es una manera de avisar que lo que estás mirando puede estar viejo y no sabés cuánto).
+
+**LA TAREA SE CIERRA CON EL TRABAJO, NO CON UN TILDE.** El motor de stock avisa cada movimiento
+que escribe (`alEscribirUnMovimiento`), las tareas abiertas se siguen en vivo, y la que el
+movimiento cumple se cierra sola, firmada por quien lo hizo y con el número del movimiento que
+la cerró. Si la tarea era de uno y la cumplió otro que pasaba por ahí, se cierra igual y firmada
+por el que trabajó: el trabajo está hecho, y el encargado ve lo que de verdad pasó. Las de
+`revisar` son las únicas que se marcan a mano, porque mirar no deja rastro en el stock, y las de
+contar o controlar una carga se cierran cuando ese inventario o ese control se cierran.
+
+**MANDAR LA TAREA ES DAR EL PERMISO**, y lo sostienen las reglas, no la pantalla. Al mandar una
+tarea se puede tildar "que pueda dar de alta productos o códigos para esta tarea"; el documento
+que el Bro escribe lleva `porTarea`, y la regla lee esa tarea y exige que tenga el permiso
+puesto, que esté abierta y que sea para él o para nadie. Vale para eso y mientras dura: cerrada
+la tarea, el permiso se termina. Un Bro no puede tocarle el interruptor a una tarea ni
+reescribir la orden, y usar la tarea de otro para darse permiso da portazo. Es la única lectura
+extra que esto cuesta, y cae sólo en las altas, que son pocas.
 
 ### Lo que quedó andando del paso 2
 

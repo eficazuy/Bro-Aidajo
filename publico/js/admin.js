@@ -73,6 +73,7 @@ function noEsTuPantalla() {
 // Las pantallas se cargan recién cuando se tocan: así el día que haya doce, la
 // primera sigue abriendo igual de rápido.
 const TODAS = [
+  { id: 'hoy', nombre: 'Hoy', traer: () => import('./pantalla-tablero.js').then((m) => m.pintarTablero) },
   { id: 'equipo', nombre: 'Equipo', traer: () => import('./pantalla-equipo.js').then((m) => m.pintarEquipo) },
   { id: 'productos', nombre: 'Productos', traer: () => import('./pantalla-productos.js').then((m) => m.pintarProductos) },
   { id: 'ubicaciones', nombre: 'Posiciones', traer: () => import('./pantalla-ubicaciones.js').then((m) => m.pintarUbicaciones) },
@@ -80,6 +81,7 @@ const TODAS = [
   { id: 'pallets', nombre: 'Pallets', traer: () => import('./pantalla-pallets.js').then((m) => m.pintarPallets) },
   { id: 'cargas', nombre: 'Cargas', traer: () => import('./pantalla-importaciones.js').then((m) => m.pintarImportaciones), modulo: 'importaciones' },
   { id: 'conteos', nombre: 'Inventarios', traer: () => import('./pantalla-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' },
+  { id: 'tareas', nombre: 'Tareas', traer: () => import('./pantalla-tareas.js').then((m) => m.pintarTareas), modulo: 'tareas' },
   { id: 'libro', nombre: 'El libro', traer: () => import('./pantalla-libro.js').then((m) => m.pintarLibro) }
 ];
 
@@ -113,12 +115,28 @@ async function tablero() {
     d.hidden = false;
   });
 
+  // El encargado también mueve mercadería desde su pantalla, y una tarea que
+  // él mismo cumple se cierra igual: es trabajo hecho, lo haya hecho quien lo
+  // haya hecho.
+  if (MODULOS.tareas) {
+    try {
+      const { vigilarElTrabajo } = await import('./tareas.js');
+      vigilarElTrabajo(yo);
+    } catch { /* las tareas se siguen viendo y cerrando a mano */ }
+  }
+
   $('#salir').onclick = () => salir();
   pantalla.querySelectorAll('[data-ir]').forEach((b) => { b.onclick = () => ir(b.dataset.ir); });
-  await ir(location.hash.replace('#', '') || 'equipo');
+  await ir(location.hash.replace('#', '') || 'hoy');
 }
 
+let soltarLoAnterior = null;
+
 async function ir(id) {
+  // Una pantalla que mira algo en vivo lo tiene que soltar al irse: si no, el
+  // tablero sigue escuchando por detrás de todas las que se abran después.
+  if (soltarLoAnterior) { try { soltarLoAnterior(); } catch { /* ya estaba suelto */ } soltarLoAnterior = null; }
+
   const cual = PANTALLAS.find((p) => p.id === id) || PANTALLAS[0];
   location.hash = cual.id;
   pantalla.querySelectorAll('[data-ir]').forEach((b) => {
@@ -127,7 +145,8 @@ async function ir(id) {
   const donde = $('#donde');
   donde.innerHTML = '<p class="al-margen">Un segundo\u2026</p>';
   const pintarla = await cual.traer();
-  await pintarla(donde);
+  const soltar = await pintarla(donde);
+  if (typeof soltar === 'function') soltarLoAnterior = soltar;
 }
 
 // ------------------------------------------------------------------ arranque

@@ -69,7 +69,8 @@ const PANTALLAS = [
   { id: 'escanear', traer: () => import('./terminal-escanear.js').then((m) => m.pintarEscanear) },
   { id: 'cosa', traer: () => import('./terminal-cosa.js').then((m) => m.pintarCosa) },
   { id: 'cargas', traer: () => import('./terminal-cargas.js').then((m) => m.pintarCargas), modulo: 'importaciones' },
-  { id: 'conteos', traer: () => import('./terminal-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' }
+  { id: 'conteos', traer: () => import('./terminal-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' },
+  { id: 'tareas', traer: () => import('./terminal-tareas.js').then((m) => m.pintarTareas), modulo: 'tareas' }
 ];
 
 let apagarLoAnterior = null;
@@ -129,6 +130,7 @@ function turno() {
       </label>
       <div class="teclas">
         ${MODULOS.importaciones ? '<button class="tecla" data-ir="cargas"><strong>Cargas</strong><span>Controlar lo que llegó</span></button>' : ''}
+        ${MODULOS.tareas ? '<button class="tecla" data-ir="tareas"><strong>Tareas</strong><span>Lo que hay para hacer</span></button>' : ''}
         ${MODULOS.conteos ? '<button class="tecla" data-ir="conteos"><strong>Inventario</strong><span>Contar lo que hay</span></button>' : ''}
         <button class="tecla" data-ir="escanear"><strong>Pallets</strong><span>Escaneá la etiqueta del pallet</span></button>
       </div>
@@ -167,6 +169,15 @@ async function arrancar(usuario) {
 
   yo = await quienSoy(usuario.uid);
   if (!yo || yo.rol !== 'bro') { pedileElQR(); return; }
+
+  // LA TAREA SE CIERRA CON EL TRABAJO: a partir de acá, cada movimiento que el
+  // Bro escriba cierra la tarea que cumple, sin que él tenga que tildar nada.
+  if (MODULOS.tareas) {
+    try {
+      const { vigilarElTrabajo } = await import('./tareas.js');
+      vigilarElTrabajo(yo);
+    } catch { /* las tareas se siguen viendo y cerrando a mano */ }
+  }
 
   // 2. Llega con la etiqueta de un pallet o de una posición pegada en el
   //    rack: se abre eso directo, sin pasar por el menú.

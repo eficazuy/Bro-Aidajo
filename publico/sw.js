@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
 // suben por FTP los archivos cambiados. Nada más.
-const VERSION = '2.2.0';
+const VERSION = '2.3.0';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 
@@ -32,6 +32,9 @@ const LO_BASICO = [
   // Un inventario se cuenta caminando el depósito, que es donde no hay señal.
   'js/conteos.js',
   'js/terminal-conteos.js',
+  // Las tareas también: el Bro mira qué tiene que hacer parado en el pasillo.
+  'js/tareas.js',
+  'js/terminal-tareas.js',
   'js/ui.js',
   'js/vendor/jsqr.js',
   'js/vendor/firebase-app.js',

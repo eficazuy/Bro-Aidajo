@@ -458,6 +458,15 @@ export async function cerrarConteo(id) {
   } catch {
     r.quedoFrenado = true;
   }
+
+  // Terminar de contar es trabajo, aunque no deje rastro en el stock: la tarea
+  // que mandaba contar esto se cierra sola.
+  if (MODULOS.tareas) {
+    try {
+      const { cerrarLasDe } = await import('./tareas.js');
+      await cerrarLasDe({ conteoId: id });
+    } catch { /* la tarea queda abierta y se ve abierta */ }
+  }
   return r;
 }
 
