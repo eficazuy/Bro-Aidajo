@@ -71,3 +71,24 @@ Se define al final, con todo funcionando. Mientras tanto la plataforma se constr
 simple y moderna**, nunca con tablas tipo Excel: listas con aire, una acción principal por
 pantalla, tipografía grande, y los números legibles con sol de frente y con guantes.
 Los temas entran después, sobre todo del lado de los terminales.
+
+## La prueba que entra por la ventana
+
+Hay una sola prueba que rompe la regla de entrar por la misma puerta que el usuario, y rompe
+la regla a propósito: **el que quiere los datos tampoco entra por esa puerta.** Abre la página,
+se queda con la dirección de la base y le pide las colecciones a mano, una por una.
+
+`pruebas/probar-desde-afuera.js` hace eso: se crea una sesión anónima —la misma que necesita un
+Bro para entrar con el QR, así que la tiene cualquiera que abra la página— y trata de bajarse
+cada colección, de leer documentos sueltos y de escribir. Todo tiene que rebotar. Las dos únicas
+cosas que tienen que funcionar son las que sostienen el alta por QR: leer **esa** invitación, la
+que se escaneó, y darse de alta como Bro con ella.
+
+Existe porque el día que se probó contra la Firebase de verdad aparecieron dos agujeros que
+**ningún otro banco podía ver**, y no por descuido de los bancos: todos tocan botones, y ninguna
+pantalla pide esas listas. Se bajaba la lista de usuarios de la empresa, con nombres, roles y
+uid, y —peor— la de invitaciones, con los códigos vigentes: con uno cualquiera se daba de alta
+como Bro del depósito. Todo el sentido del QR es que el código lo tenga sólo quien lo escaneó.
+
+La lección, que vale para lo que venga: **una prueba que sólo usa la aplicación mide lo que la
+aplicación hace, no lo que la base permite.** Son dos preguntas distintas y hacen falta las dos.
