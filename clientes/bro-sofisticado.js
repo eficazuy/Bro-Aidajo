@@ -4,7 +4,7 @@
 // Es el ÚNICO archivo que cambia entre un cliente y otro.
 
 export const FIREBASE = {
-  apiKey:            'FALTA-LA-API-KEY',
+  apiKey:            'AIzaSyBoLr9sH6QAsFaVtPPKMaWi2GEYxczi4cw',
   authDomain:        'bro-sofisticado.firebaseapp.com',
   projectId:         'bro-sofisticado',
   storageBucket:     'bro-sofisticado.firebasestorage.app',
