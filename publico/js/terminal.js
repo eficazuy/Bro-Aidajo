@@ -103,6 +103,7 @@ export async function ir(donde) {
   try {
     const pintarla = await cual.traer();
     await pintarla(pantalla, { arg, yo });
+    ponerLaBarra(id);
   } catch (e) {
     // Una pantalla que no pudo abrir tiene que DECIRLO. Dejar el "Un
     // segundo…" para siempre es lo peor que le podés hacer a alguien que está
@@ -175,6 +176,23 @@ function barraAbajo(puesta) {
 
 function engancharBarra() {
   pantalla.querySelectorAll('[data-abajo]').forEach((b) => { b.onclick = () => ir(b.dataset.abajo); });
+}
+
+/**
+ * La barra de abajo va en TODAS las pantallas del turno, no sólo en la
+ * primera. Sin ella, el que entró a Cargas y no encontró nada tiene un solo
+ * camino de vuelta -el botón Volver, arriba a la izquierda, donde el pulgar
+ * no llega-, y las otras pantallas quedan a dos toques en vez de uno.
+ *
+ * Se pone acá y no en cada archivo: una pantalla nueva la hereda sin que nadie
+ * se acuerde de agregársela.
+ */
+function ponerLaBarra(id) {
+  if (pantalla.querySelector('.barra-abajo')) return;
+  const main = pantalla.querySelector('.pagina-bro');
+  if (main) main.classList.add('con-barra-abajo');
+  pantalla.insertAdjacentHTML('beforeend', barraAbajo(id));
+  engancharBarra();
 }
 
 function turno() {

@@ -427,6 +427,12 @@ try {
 
   await tel.click('[data-ir="pedidos"]');
   await tel.waitForSelector(`[data-pedido="${pedido}"]`, { timeout: 20000 });
+
+  // El Bro tiene que ver A QUIÉN le está preparando, no un código de cliente.
+  // "SUPER-01" no le dice nada a alguien que está armando el pedido en el
+  // pasillo; "Supermercados del Centro" sí.
+  afirmar(/Supermercados del Centro/.test(await tel.textContent('.lista')),
+    'en el celular el pedido sale con el código del cliente y no con su nombre');
   await tel.click(`[data-pedido="${pedido}"]`);
   await tel.waitForSelector('[data-linea]', { timeout: 20000 });
   const loQueVe = await tel.textContent('.lista');

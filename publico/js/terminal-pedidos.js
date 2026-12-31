@@ -36,7 +36,7 @@ export async function pintarPedidos(pantalla, { arg, yo }) {
         ${todos.length ? todos.map((p) => `
           <button class="renglon tocable" data-pedido="${esc(p.pedidoId)}">
             <span class="numero ${p.prioridad === 'urgente' ? 'cuidado' : ''}">${esc(String(p.numero))}</span>
-            <span class="crece"><span class="nombre">${esc(p.clienteId)}</span>
+            <span class="crece"><span class="nombre">${esc(p.nombreCliente || p.clienteId)}</span>
               <div class="al-pie">
                 ${p.estado === 'en preparación' ? 'Para preparar' : 'Todavía sin reservar'}
                 ${p.prioridad === 'urgente' ? ' · urgente' : ''}
@@ -70,7 +70,7 @@ async function verPedido(pantalla, id, yo) {
 
   const falta = (l) => l.cantidadPedida - (l.cantidadPreparada || 0);
   pantalla.innerHTML = `
-    ${cabecera(`Pedido ${p.numero}`, `${esc(cliente?.nombre || p.clienteId)} · dejalo en ${esc(p.ubicacionDeSalida || 'el muelle')}`)}
+    ${cabecera(`Pedido ${p.numero}`, `${esc(p.nombreCliente || cliente?.nombre || p.clienteId)} · dejalo en ${esc(p.ubicacionDeSalida || 'el muelle')}`)}
     <main class="pagina-bro">
       <div class="lista">
         ${lineas.map((l) => `

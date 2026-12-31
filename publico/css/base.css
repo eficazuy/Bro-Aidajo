@@ -21,10 +21,13 @@
 *::after { box-sizing: border-box; }
 
 html, body { height: 100%; }
+/* El color va en el html y no en el body: si lo lleva el body, el navegador
+   lo sube al lienzo y tapa la foto que va detrás de todo. */
+html { background: var(--fondo); }
 
 body {
   margin: 0;
-  background: var(--fondo);
+  background: transparent;
   color: var(--tinta);
   font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-size: 17px;
@@ -1005,4 +1008,26 @@ select:focus, input[type='date']:focus { outline: none; border-color: var(--acen
 .tablero .cifra .rotulo {
   font-family: 'Manrope', sans-serif; font-size: 13.5px; font-weight: 600;
   text-transform: none; letter-spacing: 0; color: var(--tinta-tenue); margin-top: 9px;
+}
+
+/* ---------------------------------- la foto detrás de todo, del lado del Bro
+   El ambiente que eligió se ve en TODAS sus pantallas, no sólo en la portada
+   y en la tapa del turno. Va en el body, así una pantalla nueva lo hereda sin
+   que nadie se acuerde. Velado fuerte: lo que tiene que leerse son las
+   posiciones y las cantidades, con sol de frente y con guantes. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -2;
+  background: var(--paisaje) 50% 28%/cover no-repeat;
+}
+body::after {
+  content: ''; position: fixed; inset: 0; z-index: -2;
+  background:
+    radial-gradient(130% 60% at 50% 0%, rgba(var(--velo), .26), rgba(var(--velo), .78) 55%),
+    linear-gradient(180deg, rgba(var(--velo), .55), rgba(var(--velo), .90) 46%, rgba(var(--velo), .95));
+}
+/* El admin tiene su propia foto por pantalla: ahí la del body sobra. */
+body:has(.tablero)::before, body:has(.tablero)::after, body:has(.portada-pc)::before, body:has(.portada-pc)::after { display: none; }
+.barra-bro, .pagina-bro { position: relative; }
+.pagina-bro .renglon, .pagina-bro .tarjeta, .pagina-bro .aviso, .pagina-bro .hoja {
+  backdrop-filter: blur(16px);
 }

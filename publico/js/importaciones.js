@@ -316,7 +316,10 @@ export async function listarCargas({ paraBro = null } = {}) {
   if (paraBro === null) return todas;
   // Al Bro se le muestran las suyas y las que no son de nadie: MANDAR LA TAREA
   // ES DAR EL PERMISO, y una carga sin asignar la puede agarrar el que esté.
-  return todas.filter((c) => (c.asignadaA === null || c.asignadaA === paraBro) && c.estado !== 'ingresada');
+  // == null a propósito: sin asignar es tanto null como un documento viejo o
+  // importado que nunca tuvo el campo. Con === null, esa carga desaparecía de
+  // la pantalla del Bro sin que nadie se enterara.
+  return todas.filter((c) => (c.asignadaA == null || c.asignadaA === paraBro) && c.estado !== 'ingresada');
 }
 
 /** El resumen que se mira al cerrar: qué faltó, qué sobró y de qué. */

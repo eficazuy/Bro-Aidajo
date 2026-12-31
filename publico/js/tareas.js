@@ -209,7 +209,7 @@ export async function tareasQueDejanAltas(numeroBro) {
     const r = await getDocs(query(cuales(), where('dejaDarAltas', '==', true)));
     return r.docs.map((d) => ({ tareaId: d.id, ...d.data() }))
       .filter((t) => (t.estado === 'pendiente' || t.estado === 'en curso')
-        && (t.paraBro === null || t.paraBro === numeroBro));
+        && (t.paraBro == null || t.paraBro === numeroBro));
   } catch {
     // Sin señal no se ofrece: más vale no ofrecer un botón que las reglas van
     // a rechazar que prometer algo y que el portazo llegue después.
@@ -288,7 +288,9 @@ export function vigilarElTrabajo(yo) {
   const mias = query(cuales(), where('estado', 'in', ['pendiente', 'en curso']));
   const soltar = onSnapshot(mias, (r) => {
     misTareas = r.docs.map((d) => ({ tareaId: d.id, ...d.data() }))
-      .filter((t) => t.paraBro === null || t.paraBro === (yo?.numeroBro ?? null) || yo?.rol === 'admin');
+      // == null: una tarea para cualquiera es tanto null como un documento sin
+      // el campo. Con === null se le escondía al Bro una tarea que es suya.
+      .filter((t) => t.paraBro == null || t.paraBro === (yo?.numeroBro ?? null) || yo?.rol === 'admin');
   }, () => { /* sin señal se sigue con lo último que haya */ });
 
   alEscribirUnMovimiento((m) => {

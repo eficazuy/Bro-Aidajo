@@ -14,6 +14,10 @@ import { listarProductos } from './maestros.js';
 import { esc, numero, avisar, hoja, vacio } from './ui.js';
 import { ir } from './terminal.js';
 
+/** Cuántas son: la carga guarda un número, pero un documento viejo o
+    importado puede traer el arreglo. Nunca mostrarle NaN al Bro. */
+const cuantas = (x) => (Array.isArray(x) ? x.length : Number(x) || 0);
+
 let productos = [];
 const describir = (sku) => productos.find((x) => x.sku === sku)?.descripcion || sku;
 
@@ -32,7 +36,7 @@ export async function pintarCargas(pantalla, { arg, yo }) {
       <div class="lista">
         ${mias.length ? mias.map((c) => `
           <button class="renglon tocable" data-carga="${esc(c.importacionId)}">
-            <span class="numero ${c.estado === 'anunciada' ? 'propio' : ''}">${numero(c.lineas ?? 0)}</span>
+            <span class="numero ${c.estado === 'anunciada' ? 'propio' : ''}">${numero(cuantas(c.lineas))}</span>
             <span class="crece"><span class="nombre">${esc(c.proveedor)}</span>
               <div class="al-pie">${esc(ESTADOS[c.estado] || c.estado)}${c.referencia?.remito ? ` · remito ${esc(c.referencia.remito)}` : ''}</div></span>
           </button>`).join('') : vacio('No hay ninguna carga esperando. Cuando el encargado anuncie una, te aparece acá.')}

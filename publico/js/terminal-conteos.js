@@ -19,6 +19,14 @@ import { listarProductos } from './maestros.js';
 import { esc, numero, avisar, hoja, vacio } from './ui.js';
 import { ir } from './terminal.js';
 
+/**
+ * Cuántas son. El conteo guarda `lineas` como un número, pero un documento
+ * viejo, importado o escrito a mano puede traer el arreglo entero: ahí la
+ * resta daba NaN y el Bro veía "0 de NaN contadas" en la cara. Un dato raro
+ * se muestra como se pueda, nunca como NaN.
+ */
+const cuantas = (x) => (Array.isArray(x) ? x.length : Number(x) || 0);
+
 let productos = [];
 const describir = (sku) => productos.find((x) => x.sku === sku)?.descripcion || sku;
 
@@ -40,9 +48,9 @@ export async function pintarConteos(pantalla, { arg, yo }) {
       <div class="lista">
         ${mios.length ? mios.map((c) => `
           <button class="renglon tocable" data-conteo="${esc(c.conteoId)}">
-            <span class="numero propio">${numero((c.lineas ?? 0) - (c.contadas ?? 0))}</span>
-            <span class="crece"><span class="nombre">${esc(ALCANCES[c.alcance] || c.alcance)}</span>
-              <div class="al-pie">${numero(c.contadas ?? 0)} de ${numero(c.lineas ?? 0)} contadas${c.estado === 'pausado' ? ' · pausado' : ''}</div></span>
+            <span class="numero propio">${numero(cuantas(c.lineas) - cuantas(c.contadas))}</span>
+            <span class="crece"><span class="nombre">${esc(c.alcanceValor || ALCANCES[c.alcance] || c.alcance)}</span>
+              <div class="al-pie">${numero(cuantas(c.contadas))} de ${numero(cuantas(c.lineas))} contadas${c.estado === 'pausado' ? ' · pausado' : ''}</div></span>
           </button>`).join('') : vacio('No hay ningún inventario para contar. Cuando el encargado abra uno, te aparece acá.')}
       </div>
     </main>`;
