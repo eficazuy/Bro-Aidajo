@@ -157,7 +157,17 @@ service cloud.firestore {
     match /usuarios/{uid} {
       // Cada uno lee el suyo. El admin lee los de su empresa para el tablero.
       allow get: if request.auth.uid == uid || soyAdmin(resource.data.empresaId);
-      // NO SE LISTA. Acá decía `allow list: if request.auth != null`, y con el
+      // EL ADMIN SÍ LA CONSULTA, y sólo él: para cortarle el acceso a alguien
+      // hay que encontrar TODOS sus aparatos, y la lista que guarda la persona
+      // no sirve para eso. El Bro puede darse de alta y no anotarse ahí: el
+      // teléfono queda autorizado y fuera de la lista. La verdad de quién
+      // tiene acceso está en esta colección, así que acá se busca.
+      //
+      // Es una consulta filtrada por empresa y por persona, y cada documento
+      // que devuelve se vuelve a revisar contra esta regla.
+      allow list: if soyAdmin(resource.data.empresaId);
+
+      // Y NADIE MÁS LA LISTA. Acá decía `allow list: if request.auth != null`, y con el
       // acceso anónimo prendido eso es cualquiera: el que abre la página ya
       // tiene sesión, y podía bajarse la lista entera de la gente de la
       // empresa, con nombres, roles y uid. Se encontró probando contra la
@@ -240,13 +250,20 @@ service cloud.firestore {
         match /privado/{documento} {
           allow read, write: if soyAdmin(empresa);
         }
-        // El admin edita la persona. La propia persona sólo puede sumar el uid
+        // El admin edita la persona. La propia persona sólo puede SUMAR el uid
         // del celular nuevo a su lista: es lo que hace que cambiar de teléfono
         // no invente un empleado. No puede tocar su rol ni su número.
+        //
+        // Y SÓLO SUMAR: antes podía escribir la lista entera, así que se podía
+        // borrar a sí mismo de ahí. Eso no le daba más permisos, pero ensuciaba
+        // el registro de qué aparatos tiene enganchados cada uno, que es lo que
+        // el admin mira cuando alguien se va.
         allow update: if soyAdmin(empresa)
           || (soyDe(empresa)
               && yo().miembroId == miembroId
-              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'ultimoAcceso']));
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['uids', 'ultimoAcceso'])
+              && request.resource.data.uids.hasAll(resource.data.uids)
+              && request.resource.data.uids.hasOnly(resource.data.uids.concat([request.auth.uid])));
       }
 
       match /depositos/{deposito} {

@@ -244,6 +244,47 @@ try {
   afirmar(suUsuario && suUsuario.activo?.booleanValue === false,
     'al Bro dado de baja le quedó el teléfono andando: la baja apagó a la persona pero no su acceso');
 
+  // ------------- 7. la baja encuentra los teléfonos aunque la lista mienta
+  // La lista de aparatos la escribe el propio Bro al enganchar un celular, así
+  // que puede estar incompleta: alcanza con darse de alta y no anotarse. Si la
+  // baja se guiara por esa lista, ese teléfono quedaría trabajando.
+  //
+  // Primero: el Bro no puede borrarse de la lista. Eso no le daría más
+  // permisos, pero ensucia el registro de quién tiene qué aparato.
+  const seBorra = await broEnLaPC.evaluate(async () => {
+    const { db, auth } = await import('./js/nube.js');
+    const { doc, updateDoc, arrayRemove } = await import('./js/vendor/firebase-firestore.js');
+    try {
+      await updateDoc(doc(db, 'empresas', 'empresa', 'miembros', 'bro-2'), { uids: arrayRemove(auth.currentUser.uid) });
+      return 'se borró de la lista';
+    } catch (e) { return e.code || String(e); }
+  });
+  afirmar(seBorra !== 'se borró de la lista', 'un Bro se pudo borrar de la lista de aparatos de su persona');
+
+  // Y aun así, con la lista vaciada a mano desde afuera, la baja tiene que
+  // dejarlo afuera: lo que autoriza es /usuarios, y ahí es donde va a buscar.
+  const bro2Antes = await leerDoc('empresas/empresa/miembros/bro-2');
+  const uidDelBro2 = bro2Antes?.uids?.arrayValue?.values?.[0]?.stringValue;
+  afirmar(!!uidDelBro2, 'el Bro 2 tendría que tener su celular anotado antes de esta prueba');
+  // Se vacía SÓLO ese campo, con una escritura cruda: pasar por `sembrar` con
+  // lo que devuelve `leerDoc` envuelve los valores dos veces y deja el
+  // documento roto, y la pantalla deja de dibujar a esa persona.
+  await fetch(`${FIRESTORE}/empresas/empresa/miembros/bro-2?updateMask.fieldPaths=uids`, {
+    method: 'PATCH', headers: DUENIO,
+    body: JSON.stringify({ fields: { uids: { arrayValue: { values: [] } } } })
+  });
+
+  await pc.goto(`${SITIO}/index.html?emulador=1`);
+  await pc.waitForSelector('[data-ir="equipo"]', { timeout: 25000 });
+  await pc.click('[data-ir="equipo"]');
+  await pc.waitForSelector('[data-baja="bro-2"]', { timeout: 25000 });
+  await pc.click('[data-baja="bro-2"]');
+  await pc.waitForSelector('[data-baja="bro-2"]', { state: 'detached', timeout: 25000 }).catch(() => {});
+
+  const usuarioDelBro2 = await leerDoc(`usuarios/${uidDelBro2}`);
+  afirmar(usuarioDelBro2 && usuarioDelBro2.activo?.booleanValue === false,
+    'con la lista de aparatos vacía, la baja dejó el teléfono del Bro andando: hay que buscar en /usuarios, que es lo que autoriza');
+
   const codigoDelBro1 = new URL(direccion).searchParams.get('q');
   const laSuya = await leerDoc(`invitaciones/${codigoDelBro1}`);
   afirmar(laSuya && laSuya.revocada?.booleanValue === true,
