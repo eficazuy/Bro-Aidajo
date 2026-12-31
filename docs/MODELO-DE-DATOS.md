@@ -700,7 +700,7 @@ ninguno obliga a volver sobre el anterior.
 | 1 ✅ | Empresa, miembros, login del admin, alta de Bro por QR | Sin saber quién sos, nada más tiene sentido |
 | 2 ✅ | Maestros: productos, ubicaciones, barcodes, con carga masiva y archivo modelo | Es el dato que todo lo demás nombra |
 | 3 ✅ | Existencias y movimientos, con el libro y los incrementos | El motor. Acá se prueba offline y dos Bros a la vez |
-| 4 | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
+| 4 ✅ | Pallets: armar, ubicar, mover, desarmar, etiqueta | Lo que el Bro hace todo el día |
 | 5 | Importaciones y control de carga en el muelle | La puerta de entrada de la mercadería |
 | 6 | Conteos, por los seis alcances, con recuento y ajuste firmado | Lo que vende el producto |
 | 7 | Tareas y el tablero del admin en vivo | Lo que compra el que paga |
@@ -739,6 +739,32 @@ Dos cosas salieron distintas de como estaban escritas, y conviene que quede el p
    en la cola del teléfono ya está guardada. Si se esperara al servidor, el Bro sin señal se
    quedaría mirando el botón girar para siempre. Lo que el servidor rechace después se avisa
    arriba de todo, con el producto y el motivo: no puede quedar en silencio.
+
+### Lo que quedó andando del paso 4
+
+Armar un pallet, subirle y bajarle mercadería, moverlo entero, desarmarlo parcial o del todo,
+cerrarlo y volver a abrirlo para rearmarlo, y su etiqueta con QR para imprimir y pegar en la
+tarima. Cada uno guarda quién lo armó y cuándo, y quién lo desarmó y cuándo.
+
+Tres cosas que salieron de construirlo:
+
+1. **Un pallet no es una caja con cosas adentro.** Lo que tiene son existencias que llevan su
+   número, así que moverlo es mover cada una de sus líneas, y cada una deja su movimiento en el
+   libro. Es más escritura, pero es lo que permite contestar por dónde pasó un lote sin
+   reconstruir nada, y es lo que hace que dos Bros puedan tocar el mismo pallet sin pisarse.
+
+2. **Un pallet se arma parado en algún lado**, así que la posición no es opcional. Un pallet
+   "en el aire" obliga después a inventar dónde estaba su mercadería.
+
+3. **El número no se reusa, ni aunque se borre el pallet.** Un contador que cuenta los que
+   existen parece que alcanza, porque el desarmado deja su documento; pero el día que el admin
+   borre uno cargado por error, el contador devuelve un número ya usado y la etiqueta vieja que
+   quedó pegada en una tarima pasa a apuntar a mercadería que no es. Hay una prueba que borra un
+   pallet a propósito para verificar justo eso.
+
+Y poner un pallet en un hueco **es el trabajo del piso**: un Bro puede ocupar una posición
+aunque el interruptor de altas esté apagado, y no puede cambiarle la capacidad. Lo verifican dos
+pruebas que entran por fuera de la app, con el token de un Bro.
 
 Y una advertencia que vale para todo lo que viene: **el emulador inventa los índices al vuelo y
 la Firebase de verdad no**, así que una consulta sin índice declarado pasa todas las pruebas y

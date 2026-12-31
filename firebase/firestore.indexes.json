@@ -161,6 +161,34 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "existencias",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "palletId",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cantidad",
+          "order": "ASCENDING"
+        }
+      ]
+    },
+    {
+      "collectionGroup": "pallets",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "estado",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "numero",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

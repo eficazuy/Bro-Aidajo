@@ -395,3 +395,15 @@ select, input[type='date'] {
   color: var(--tinta);
   font: inherit;
 }
+
+/* ------------------------------------------------- la etiqueta del pallet */
+.etiqueta h2 { margin-bottom: 14px; }
+@media print {
+  /* Lo único que se imprime es la etiqueta: el resto de la pantalla estorba. */
+  body > *:not(.centro) { display: none !important; }
+  .centro { position: static !important; background: #fff !important; backdrop-filter: none !important; }
+  .hoja { box-shadow: none !important; border: 0 !important; background: #fff !important; }
+  .etiqueta, .etiqueta h2, .etiqueta p { color: #000 !important; }
+  .qr-marco { background: #fff !important; border: 0 !important; }
+  .boton { display: none !important; }
+}

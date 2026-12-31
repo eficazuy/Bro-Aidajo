@@ -77,6 +77,7 @@ const PANTALLAS = [
   { id: 'productos', nombre: 'Productos', traer: () => import('./pantalla-productos.js').then((m) => m.pintarProductos) },
   { id: 'ubicaciones', nombre: 'Posiciones', traer: () => import('./pantalla-ubicaciones.js').then((m) => m.pintarUbicaciones) },
   { id: 'stock', nombre: 'Lo que hay', traer: () => import('./pantalla-existencias.js').then((m) => m.pintarExistencias) },
+  { id: 'pallets', nombre: 'Pallets', traer: () => import('./pantalla-pallets.js').then((m) => m.pintarPallets) },
   { id: 'libro', nombre: 'El libro', traer: () => import('./pantalla-libro.js').then((m) => m.pintarLibro) }
 ];
 

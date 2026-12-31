@@ -40,6 +40,7 @@ const crudo = (f) => {
   if ('integerValue' in f) return Number(f.integerValue);
   if ('doubleValue' in f) return f.doubleValue;
   if ('stringValue' in f) return f.stringValue;
+  if ('timestampValue' in f) return f.timestampValue;
   if ('booleanValue' in f) return f.booleanValue;
   if ('nullValue' in f) return null;
   if ('mapValue' in f) return Object.fromEntries(Object.entries(f.mapValue.fields || {}).map(([k, v]) => [k, crudo(v)]));

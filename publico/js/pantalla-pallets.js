@@ -1,0 +1,366 @@
+// Los pallets, desde el tablero del admin.
+
+import { MODULOS } from './nube.js';
+import { listarProductos, listarUbicaciones, hayLugar } from './maestros.js';
+import {
+  armarPallet, listarPallets, traerPallet, loQueTiene, subirAlPallet, bajarDelPallet,
+  ubicarPallet, desarmarPallet, cerrarPallet, abrirPallet, direccionDePallet, TIPOS_DE_TARIMA
+} from './pallets.js';
+import { loteDe, SIN_LOTE } from './stock.js';
+import { dibujar as dibujarQR } from './qr.js';
+import { campoConLista, soloElValor } from './elegir.js';
+import { esc, numero, avisar, hoja, vacio, filtrar } from './ui.js';
+
+let pallets = [];
+let productos = [];
+let ubicaciones = [];
+let verLiberados = false;
+
+export async function pintarPallets(donde) {
+  donde.innerHTML = `
+    <div class="titulo-con-acciones">
+      <div>
+        <h1>Pallets</h1>
+        <p class="bajada">
+          Cada uno lleva su número, quién lo armó y cuándo. El número no se reusa: si P-0007 se
+          desarma, el que sigue es el P-0008, porque la etiqueta vieja puede seguir pegada en una tarima.
+        </p>
+      </div>
+      <div class="acciones">
+        <button id="armar" class="boton">Armar un pallet</button>
+        <button id="ver" class="boton callado">Ver los desarmados</button>
+      </div>
+    </div>
+    <div id="resumen" class="tarjetas" style="margin:24px 0 22px"></div>
+    <label class="buscador"><input id="buscar" placeholder="Buscá por número o posición"></label>
+    <div id="lista" class="lista"></div>`;
+
+  donde.querySelector('#armar').onclick = () => armar(donde);
+  donde.querySelector('#ver').onclick = () => { verLiberados = !verLiberados; pintarPallets(donde); };
+  donde.querySelector('#buscar').oninput = (e) => dibujar(donde, e.target.value);
+
+  [pallets, productos, ubicaciones] = await Promise.all([
+    listarPallets({ incluirLiberados: verLiberados }), listarProductos(), listarUbicaciones()
+  ]);
+  donde.querySelector('#ver').textContent = verLiberados ? 'Esconder los desarmados' : 'Ver los desarmados';
+  dibujar(donde, '');
+}
+
+const DICEN = { abierto: 'Abierto, se le puede cargar', cerrado: 'Cerrado, estiba terminada', liberado: 'Desarmado' };
+
+function dibujar(donde, texto) {
+  const lista = donde.querySelector('#lista');
+  const resumen = donde.querySelector('#resumen');
+
+  if (!pallets.length) {
+    resumen.innerHTML = '';
+    lista.innerHTML = vacio(verLiberados
+      ? 'No hay ningún pallet, ni armado ni desarmado.'
+      : 'Todavía no hay pallets armados. El primero va a ser el P-0001.');
+    return;
+  }
+
+  const enPie = pallets.filter((p) => p.estado !== 'liberado');
+  resumen.innerHTML = [
+    ['En pie', enPie.length],
+    ['Abiertos', enPie.filter((p) => p.estado === 'abierto').length],
+    ['Unidades arriba', enPie.reduce((a, b) => a + (b.unidades || 0), 0)]
+  ].map(([t, n]) => `<div class="tarjeta cifra"><span class="dato">${numero(n)}</span><span class="rotulo">${t}</span></div>`).join('');
+
+  const vistos = filtrar(pallets, texto, ['palletId', 'ubicacion']);
+  if (!vistos.length) { lista.innerHTML = vacio('No hay ningún pallet que diga eso.'); return; }
+
+  lista.innerHTML = vistos.map((p) => `
+    <button class="renglon tocable" data-pallet="${esc(p.palletId)}">
+      <span class="numero ${p.estado === 'abierto' ? 'propio' : ''}">${esc(String(p.numero ?? '').padStart(2, '0'))}</span>
+      <span class="crece">
+        <span class="nombre">${esc(p.palletId)}${p.ubicacion ? ` · ${esc(p.ubicacion)}` : ''}</span>
+        <div class="al-pie">
+          ${esc(DICEN[p.estado] || p.estado)} · ${numero(p.unidades || 0)} unidades
+          ${p.armadoPor?.nombre ? ` · lo armó ${esc(p.armadoPor.nombre)}` : ''}
+          ${p.desarmadoPor?.nombre ? ` · lo desarmó ${esc(p.desarmadoPor.nombre)}` : ''}
+        </div>
+      </span>
+    </button>`).join('');
+
+  lista.querySelectorAll('[data-pallet]').forEach((b) => {
+    b.onclick = () => verPallet(b.dataset.pallet, donde);
+  });
+}
+
+// -------------------------------------------------------------------- armar
+function armar(donde) {
+  const libres = ubicaciones.filter(hayLugar);
+  const tapa = hoja(`
+    <h2>Armar un pallet</h2>
+    <p class="bajada">Un pallet siempre está en algún lado: en el muelle, en la zona de armado, al pie del rack. Por eso la posición no es opcional.</p>
+    ${campoConLista({ id: 'ubicacion', rotulo: 'Dónde lo estás armando', ayuda: 'MUELLE 1',
+      opciones: libres.map((u) => ({ valor: u.codigo, dice: `${u.zona || ''} ${u.capacidadPallets - (u.ocupados || 0)} libre(s)` })) })}
+    <label class="campo"><span>Tarima</span>
+      <select id="tarima"><option value="">No lo anotamos</option>${TIPOS_DE_TARIMA.map((t) => `<option>${t}</option>`).join('')}</select>
+    </label>
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="guardar" class="boton ancho">Armarlo</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  tapa.querySelector('#cerrar').onclick = () => tapa.remove();
+  tapa.querySelector('#guardar').onclick = async () => {
+    const b = tapa.querySelector('#guardar');
+    b.disabled = true;
+    try {
+      const nuevo = await armarPallet({
+        ubicacion: soloElValor(tapa.querySelector('#ubicacion').value),
+        tipoTarima: tapa.querySelector('#tarima').value || null
+      });
+      tapa.remove();
+      await pintarPallets(donde);
+      verPallet(nuevo.palletId, donde);
+    } catch (e) {
+      avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+      b.disabled = false;
+    }
+  };
+}
+
+// ---------------------------------------------------------- ver un pallet
+async function verPallet(palletId, donde) {
+  const p = await traerPallet(palletId);
+  const lineas = await loQueTiene(palletId);
+  const describir = (sku) => productos.find((x) => x.sku === sku)?.descripcion || sku;
+  // Hora de 24, que es como se habla en un depósito, y además así no queda
+  // "12:29 a. m.." con dos puntos al final de la frase.
+  const fecha = (t) => (t?.toDate
+    ? t.toDate().toLocaleString('es-UY', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })
+    : '—');
+
+  const tapa = hoja(`
+    <h2>${esc(palletId)}</h2>
+    <p class="bajada">
+      ${esc(DICEN[p.estado] || p.estado)}${p.ubicacion ? ` en <strong>${esc(p.ubicacion)}</strong>` : ''}.
+      Lo armó ${esc(p.armadoPor?.nombre || 'alguien')} el ${esc(fecha(p.armadoEl))}.
+      ${p.desarmadoEl ? `Lo desarmó ${esc(p.desarmadoPor?.nombre || 'alguien')} el ${esc(fecha(p.desarmadoEl))}.` : ''}
+    </p>
+
+    <div class="lista" style="margin-bottom:20px">
+      ${lineas.length ? lineas.map((e) => `
+        <div class="renglon">
+          <span class="numero">${numero(e.cantidad)}</span>
+          <span class="crece">
+            <span class="nombre">${esc(describir(e.sku))}</span>
+            <div class="al-pie">${esc(e.sku)}${MODULOS.lotes && e.loteId !== SIN_LOTE ? ` · lote ${esc(String(e.loteId).split('__').pop())}` : ''}</div>
+          </span>
+          ${p.estado !== 'liberado' ? `<button class="boton callado" data-bajar="${esc(e.llave)}">Bajar</button>` : ''}
+        </div>`).join('') : vacio('Todavía no tiene nada arriba.')}
+    </div>
+
+    ${p.estado !== 'liberado' ? `
+      <button id="subir" class="boton ancho">Subirle mercadería</button>
+      <button id="mover" class="boton callado ancho" style="margin-top:10px">Moverlo a otra posición</button>
+      <button id="etiqueta" class="boton callado ancho" style="margin-top:10px">Ver la etiqueta</button>
+      <button id="estado" class="boton callado ancho" style="margin-top:10px">${p.estado === 'abierto' ? 'Cerrarlo' : 'Abrirlo para seguir cargando'}</button>
+      <button id="desarmar" class="boton callado ancho" style="margin-top:10px">Desarmarlo del todo</button>` : ''}
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="cerrarhoja" class="boton callado ancho" style="margin-top:10px">Cerrar</button>`, { ancha: true });
+
+  const rehacer = async () => { tapa.remove(); await pintarPallets(donde); verPallet(palletId, donde); };
+  const fallar = (e) => avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+
+  tapa.querySelector('#cerrarhoja').onclick = () => tapa.remove();
+  tapa.querySelector('#subir')?.addEventListener('click', () => { tapa.remove(); subir(p, donde); });
+  tapa.querySelector('#mover')?.addEventListener('click', () => { tapa.remove(); mover(p, donde); });
+  tapa.querySelector('#etiqueta')?.addEventListener('click', () => verEtiqueta(p));
+  tapa.querySelector('#estado')?.addEventListener('click', async () => {
+    try {
+      await (p.estado === 'abierto' ? cerrarPallet(palletId) : abrirPallet(palletId));
+      await rehacer();
+    } catch (e) { fallar(e); }
+  });
+  tapa.querySelector('#desarmar')?.addEventListener('click', () => { tapa.remove(); desarmar(p, donde); });
+  tapa.querySelectorAll('[data-bajar]').forEach((b) => {
+    b.onclick = () => { tapa.remove(); bajar(p, lineas.find((x) => x.llave === b.dataset.bajar), donde); };
+  });
+}
+
+// -------------------------------------------------------------- subir algo
+function subir(p, donde) {
+  const tapa = hoja(`
+    <h2>Subir a ${esc(p.palletId)}</h2>
+    <p class="bajada">Lo que subas queda en el pallet y se mueve con él. Si ya estaba en una posición, decí de cuál sale.</p>
+    ${campoConLista({ id: 'sku', rotulo: 'Producto', ayuda: 'SKU o parte del nombre',
+      opciones: productos.filter((x) => x.activo !== false).map((x) => ({ valor: x.sku, dice: x.descripcion })) })}
+    <div class="dos">
+      <label class="campo"><span>Cuántos</span><input id="cantidad" inputmode="decimal"></label>
+      <label class="campo"><span>De qué</span><select id="presentacion"></select></label>
+    </div>
+    ${campoConLista({ id: 'desde', rotulo: 'De qué posición sale', ayuda: 'Vacío si recién entra al depósito',
+      opciones: ubicaciones.map((u) => ({ valor: u.codigo, dice: u.zona || '' })) })}
+    ${MODULOS.lotes ? `<div class="dos">
+      <label class="campo"><span>Lote</span><input id="lote"></label>
+      <label class="campo"><span>Vencimiento</span><input id="vencimiento" type="date"></label>
+    </div>` : ''}
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="guardar" class="boton ancho">Subirlo</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  const v = (id) => tapa.querySelector(`#${id}`)?.value?.trim() ?? '';
+  const elegido = () => productos.find((x) => x.sku === soloElValor(v('sku')));
+  const refrescar = () => {
+    const x = elegido();
+    const lista = x?.presentaciones?.length ? x.presentaciones : [{ nombre: 'Unidad', unidades: 1, esBase: true }];
+    tapa.querySelector('#presentacion').innerHTML = lista
+      .map((y, i) => `<option value="${i}">${esc(y.nombre)}${y.unidades && !y.esBase ? ` (${y.unidades})` : ''}</option>`).join('');
+  };
+  tapa.querySelector('#sku').oninput = refrescar;
+  refrescar();
+
+  // Cancelar devuelve al pallet, no a la lista: el que entró a mirar un pallet
+  // y se arrepintió de una acción sigue queriendo ver ese pallet.
+  tapa.querySelector('#cerrar').onclick = () => { tapa.remove(); verPallet(p.palletId, donde); };
+  tapa.querySelector('#guardar').onclick = async () => {
+    const b = tapa.querySelector('#guardar');
+    b.disabled = true;
+    try {
+      const x = elegido();
+      if (!x) throw new Error('Ese producto no está en el maestro.');
+      const pres = x.presentaciones?.[Number(tapa.querySelector('#presentacion').value || 0)] || { nombre: 'Unidad', unidades: 1 };
+      const bultos = Number(v('cantidad'));
+      if (!bultos) throw new Error('¿Cuántos subís?');
+      const desde = soloElValor(v('desde'));
+      if (desde && !ubicaciones.some((u) => u.codigo === desde)) throw new Error(`La posición ${desde} no existe.`);
+
+      await subirAlPallet({
+        palletId: p.palletId,
+        sku: x.sku,
+        cantidad: bultos * (pres.unidades || 1),
+        bultos,
+        presentacion: pres.nombre,
+        loteId: loteDe({ sku: x.sku, lote: v('lote'), vencimiento: v('vencimiento') }),
+        vencimiento: v('vencimiento') || null,
+        desde: desde ? { ubicacion: desde } : null
+      });
+      tapa.remove();
+      await pintarPallets(donde);
+      verPallet(p.palletId, donde);
+    } catch (e) {
+      avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+      b.disabled = false;
+    }
+  };
+}
+
+// ------------------------------------------------------- bajar una línea
+function bajar(p, linea, donde) {
+  const tapa = hoja(`
+    <h2>Bajar de ${esc(p.palletId)}</h2>
+    <p class="bajada">${numero(linea.cantidad)} de ${esc(linea.sku)}. Podés bajar una parte: el resto queda arriba.</p>
+    <label class="campo"><span>Cuántos bajás</span><input id="cantidad" inputmode="decimal" value="${linea.cantidad}"></label>
+    ${campoConLista({ id: 'hacia', rotulo: 'A qué posición', valor: p.ubicacion || '',
+      opciones: ubicaciones.map((u) => ({ valor: u.codigo, dice: u.zona || '' })) })}
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="guardar" class="boton ancho">Bajarlo</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  // Cancelar devuelve al pallet, no a la lista: el que entró a mirar un pallet
+  // y se arrepintió de una acción sigue queriendo ver ese pallet.
+  tapa.querySelector('#cerrar').onclick = () => { tapa.remove(); verPallet(p.palletId, donde); };
+  tapa.querySelector('#guardar').onclick = async () => {
+    const b = tapa.querySelector('#guardar');
+    b.disabled = true;
+    try {
+      const cantidad = Number(tapa.querySelector('#cantidad').value.trim());
+      if (!cantidad || cantidad > linea.cantidad) throw new Error(`Arriba hay ${linea.cantidad}: no se puede bajar más que eso.`);
+      const hacia = soloElValor(tapa.querySelector('#hacia').value);
+      if (!ubicaciones.some((u) => u.codigo === hacia)) throw new Error(`La posición ${hacia} no existe.`);
+      await bajarDelPallet({ palletId: p.palletId, sku: linea.sku, cantidad, loteId: linea.loteId, vencimiento: linea.vencimiento ?? null, hacia });
+      tapa.remove();
+      await pintarPallets(donde);
+      verPallet(p.palletId, donde);
+    } catch (e) {
+      avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+      b.disabled = false;
+    }
+  };
+}
+
+// ------------------------------------------------------------ mover entero
+function mover(p, donde) {
+  const tapa = hoja(`
+    <h2>Mover ${esc(p.palletId)}</h2>
+    <p class="bajada">Se mueve entero, con todo lo que tiene arriba, y cada cosa queda anotada en el libro.</p>
+    ${campoConLista({ id: 'ubicacion', rotulo: 'A qué posición',
+      opciones: ubicaciones.filter((u) => hayLugar(u) && u.codigo !== p.ubicacion).map((u) => ({ valor: u.codigo, dice: `${u.zona || ''} ${u.capacidadPallets - (u.ocupados || 0)} libre(s)` })) })}
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="guardar" class="boton ancho">Moverlo</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  // Cancelar devuelve al pallet, no a la lista: el que entró a mirar un pallet
+  // y se arrepintió de una acción sigue queriendo ver ese pallet.
+  tapa.querySelector('#cerrar').onclick = () => { tapa.remove(); verPallet(p.palletId, donde); };
+  tapa.querySelector('#guardar').onclick = async () => {
+    const b = tapa.querySelector('#guardar');
+    b.disabled = true;
+    try {
+      await ubicarPallet({ palletId: p.palletId, ubicacion: soloElValor(tapa.querySelector('#ubicacion').value) });
+      tapa.remove();
+      await pintarPallets(donde);
+      verPallet(p.palletId, donde);
+    } catch (e) {
+      avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+      b.disabled = false;
+    }
+  };
+}
+
+// --------------------------------------------------------------- desarmar
+function desarmar(p, donde) {
+  const tapa = hoja(`
+    <h2>Desarmar ${esc(p.palletId)}</h2>
+    <p class="bajada">
+      Todo lo que tiene arriba baja a una posición y la tarima queda libre. El pallet no se borra:
+      si la etiqueta aparece pegada en una tarima dentro de seis meses, tiene que poder contestar qué fue de ella.
+    </p>
+    ${campoConLista({ id: 'hacia', rotulo: 'A qué posición baja', valor: p.ubicacion || '',
+      opciones: ubicaciones.map((u) => ({ valor: u.codigo, dice: u.zona || '' })) })}
+    <div id="dicho" class="aviso" style="margin:14px 0" hidden></div>
+    <button id="guardar" class="boton ancho">Desarmarlo</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cancelar</button>`, { ancha: true });
+
+  // Cancelar devuelve al pallet, no a la lista: el que entró a mirar un pallet
+  // y se arrepintió de una acción sigue queriendo ver ese pallet.
+  tapa.querySelector('#cerrar').onclick = () => { tapa.remove(); verPallet(p.palletId, donde); };
+  tapa.querySelector('#guardar').onclick = async () => {
+    const b = tapa.querySelector('#guardar');
+    b.disabled = true;
+    try {
+      const hacia = soloElValor(tapa.querySelector('#hacia').value);
+      if (!ubicaciones.some((u) => u.codigo === hacia)) throw new Error(`La posición ${hacia} no existe.`);
+      await desarmarPallet({ palletId: p.palletId, hacia });
+      tapa.remove();
+      await pintarPallets(donde);
+    } catch (e) {
+      avisar(tapa.querySelector('#dicho'), e.message, 'malo');
+      b.disabled = false;
+    }
+  };
+}
+
+// --------------------------------------------------------------- etiqueta
+/**
+ * La etiqueta se imprime y se pega en la tarima. El QR lleva al terminal con
+ * ese pallet abierto, así el Bro lo escanea y ya está parado en lo suyo.
+ * El número va grande arriba de todo, porque a tres metros de altura el QR no
+ * se escanea: se lee el número.
+ */
+function verEtiqueta(p) {
+  const tapa = hoja(`
+    <div class="qr-hoja etiqueta">
+      <h2 style="font-size:46px;letter-spacing:-.03em">${esc(p.palletId)}</h2>
+      <div class="qr-marco"><canvas id="lienzo"></canvas></div>
+      <p class="al-margen" style="margin-top:14px">${esc(p.ubicacion || 'sin ubicar')}</p>
+    </div>
+    <button id="imprimir" class="boton ancho" style="margin-top:22px">Imprimirla</button>
+    <button id="cerrar" class="boton callado ancho" style="margin-top:10px">Cerrar</button>`);
+  dibujarQR(tapa.querySelector('#lienzo'), direccionDePallet(p.palletId), { escala: 7, margen: 4 });
+  tapa.querySelector('#cerrar').onclick = () => tapa.remove();
+  tapa.querySelector('#imprimir').onclick = () => window.print();
+}

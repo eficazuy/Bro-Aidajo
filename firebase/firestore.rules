@@ -63,6 +63,9 @@ service cloud.firestore {
     function firmadoPorMi() {
       return request.resource.data.quien.uid == request.auth.uid;
     }
+    function soloCambia(campos) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(campos);
+    }
 
     // ------------------------------------------------- el alta de un Bro por QR
     // El admin crea la invitación con el número de Bro ya asignado. El Bro entra
@@ -155,7 +158,12 @@ service cloud.firestore {
 
       match /ubicaciones/{codigo} {
         allow read: if soyDelDeposito(empresa);
-        allow create, update: if puedeDarAltas(empresa);
+        allow create: if puedeDarAltas(empresa);
+        // Crear una posición es dar un alta y puede estar cerrado para el Bro,
+        // pero PONER UN PALLET EN UN HUECO ES EL TRABAJO DEL PISO: cualquiera
+        // del depósito puede mover el contador de ocupados, y nada más.
+        allow update: if puedeDarAltas(empresa)
+          || (soyDelDeposito(empresa) && soloCambia(['ocupados', 'tocado']));
         allow delete: if soyAdmin(empresa);
       }
 
@@ -248,7 +256,12 @@ service cloud.firestore {
 
       match /contadores/{contador} {
         allow read: if soyDe(empresa);
-        allow write: if soyAdmin(empresa);
+        // El de los Bros lo mueve el admin, porque dar de alta a una persona es
+        // suyo. El de los pallets lo mueve cualquiera del depósito: armar un
+        // pallet es el trabajo del piso y no puede depender de que haya alguien
+        // en la oficina.
+        allow write: if soyAdmin(empresa)
+          || (soyDelDeposito(empresa) && contador == 'pallets');
       }
 
       match /avisos/{aviso} {

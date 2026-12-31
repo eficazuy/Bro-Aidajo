@@ -31,7 +31,7 @@ const cuando = (t) => {
   // teléfono lo guardó y la hora la pone el servidor al recibirlo.
   if (!t?.toDate) return 'recién, todavía sin confirmar';
   const d = t.toDate();
-  return d.toLocaleString('es-UY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString('es-UY', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false });
 };
 
 function dibujar(donde, texto) {
