@@ -14,6 +14,10 @@ export const FIREBASE = {
 
 export const EMPRESA = {
   id:     'empresa',          // el id del documento en la colección empresas
+  // El depósito. Va en cada movimiento, cada pallet y cada conteo, así que si
+  // falta, todo queda firmado con un depósito vacío y el día que la empresa
+  // abra el segundo no hay manera de separarlos. Faltaba en el modelo.
+  deposito: 'principal',
   nombre: 'Sofisticado',
   moneda: 'UYU'               // UYU o USD. Una sola por empresa
 };

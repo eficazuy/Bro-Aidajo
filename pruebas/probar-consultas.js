@@ -166,7 +166,28 @@ for (const [coleccion, campo] of [['pedidos', 'numero'], ['movimientos', 'sku'],
     'hay una consulta cuya colección no se pudo resolver: así no se puede saber si su índice está declarado');
 }
 
-// ----------------------------------- 3. la prueba al revés, contra sí misma
+// ------------------------- 3. el archivo de cada cliente tiene todo lo que el
+//                              código le pide
+// `clientes/<cliente>.js` se sube como config.js y es lo único que cambia de
+// una instalación a otra. Si le falta un campo, no falla nada: queda
+// `undefined` escrito en cada movimiento, cada pallet y cada conteo. Faltaba
+// `deposito`, y se habría ido así a la primera instalación.
+const pedidosAlConfig = new Set();
+for (const [, t] of texto) {
+  for (const m of t.matchAll(/\bEMPRESA\.([a-zA-Z_][\w]*)/g)) pedidosAlConfig.add(m[1]);
+  for (const m of t.matchAll(/\bMODULOS\.([a-zA-Z_][\w]*)/g)) pedidosAlConfig.add('modulo:' + m[1]);
+}
+for (const archivo of readdirSync(join(acá, '..', 'clientes')).filter((f) => f.endsWith('.js'))) {
+  const t = readFileSync(join(acá, '..', 'clientes', archivo), 'utf8');
+  for (const campo of pedidosAlConfig) {
+    const [, modulo] = campo.split(':');
+    const nombre = modulo || campo;
+    afirmar(new RegExp(`(^|[\\s{,])${nombre}\\s*:`, 'm').test(t),
+      `clientes/${archivo} no tiene "${nombre}", y el código lo pide: esa instalación lo escribiría vacío sin avisar`);
+  }
+}
+
+// ----------------------------------- 4. la prueba al revés, contra sí misma
 // Si esto pasara igual con un campo inventado, no estaría midiendo nada.
 afirmar(!camposDe('movimientos').has('campo-que-no-existe-en-ningun-lado'),
   'la lista de campos escritos acepta cualquier cosa: la prueba se está dando la razón sola');
