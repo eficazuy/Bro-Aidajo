@@ -100,3 +100,31 @@ escrito vacío sin avisar.
 
 De los cinco pasos de `PROPUESTA-PICKING-Y-PACKING.md`, éste cierra los dos primeros. Falta el
 packing: bultos numerados, etiqueta y control de salida. No está construido.
+
+
+## Cómo se llenan los huecos
+
+Primero el **dato**: qué hueco le toca a cada producto, y los dos números. Va en la ficha del
+producto, en Almacenamiento, y **también en la planilla**: `hueco_picking`, `minimo_picking` y
+`maximo_picking`, que bajan en el archivo modelo y en la exportación del maestro. De a uno en la
+ficha sirve para los quince que más se mueven; para doscientos el camino es bajar el maestro,
+llenar tres columnas y volver a subirlo, que es el mismo camino que ya usa todo lo demás acá.
+
+Las tres columnas van **arriba del stock mínimo** en la lista, y el orden es el arreglo y no un
+gusto: la primera columna cuya palabra encaja se lleva el dato, y `minimo` a secas es del stock
+mínimo del producto. Puestas abajo, el stock mínimo se quedaba con `minimo_picking` y el mínimo
+del hueco entraba vacío sin que nadie avisara nada. Y son dos cosas distintas: el del hueco dice
+cuándo **bajar** mercadería; el stock mínimo, cuándo pedirle al proveedor.
+
+El hueco se guarda en mayúsculas y sin espacios: una posición se nombra igual en toda la
+plataforma, y `pick-03` apuntaría a un hueco que no existe sin que nadie entienda por qué la
+pantalla dice que ese hueco no está.
+
+"Proponer los mínimos" mira lo que salió los últimos treinta días y propone los dos números, pero
+**sólo para los productos que ya tienen hueco**: cuál es el hueco de cada uno es una decisión del
+depósito —dónde queda, qué tan cerca de la puerta, qué entra ahí— y eso no se adivina de las
+ventas. El orden es: cargar los huecos por planilla, y después pedir que proponga los números.
+
+Después se llena de **mercadería**, y eso lo hace la pantalla sola. El primer día todos los
+huecos están en cero, así que van a aparecer todos juntos pidiendo reposición: se mandan las
+tareas y los Bros bajan los pallets. De ahí en adelante sólo aparece el que bajó del mínimo.

@@ -396,7 +396,69 @@ try {
   afirmar(sinVentas?.minimoPropuesto === null,
     'un producto que no salió en todo el mes recibe un mínimo propuesto: puede ser nuevo, o no moverse, y en los dos casos el número lo pone una persona');
 
-  // ================================================== 14. el libro cierra
+  // ================================================== 14. el hueco entra por la planilla
+  //
+  // Es el agujero que tenía esto: el motor andaba, la pantalla andaba, y el
+  // hueco se cargaba de a un producto por vez en su ficha. Para quince va; para
+  // doscientos no lo hace nadie, y un módulo que nadie carga no existe.
+  //
+  // El camino de verdad es el que ya usa el resto de los maestros: bajar la
+  // planilla, llenar tres columnas y volver a subirla. Se prueba LA IDA Y LA
+  // VUELTA, porque si la exportación no trae el hueco, el que baja el maestro,
+  // le corrige un precio y lo vuelve a subir se lo borra a todos.
+  const planilla = [
+    'sku;descripcion;unidad_base;hueco_picking;minimo_picking;maximo_picking',
+    'ARR-1K;Arroz 1 kg;UN;pick-03;24;96'
+  ].join('\n');
+
+  const leida = await pc.evaluate(async (texto) => {
+    const m = await import('./js/importar.js');
+    const r = m.mirarPlanilla(texto, 'productos');
+    return { mapa: r.mapa, faltan: r.faltan, filas: r.filas };
+  }, planilla);
+  afirmar(leida.mapa?.posicionDePicking !== undefined,
+    `la planilla no entiende la columna del hueco de picking: ${JSON.stringify(leida.mapa)}`);
+  afirmar(!(leida.faltan || []).length, `la planilla dice que falta algo: ${JSON.stringify(leida.faltan)}`);
+
+  // Se sube lo que la pantalla sube: las filas ya leídas, no el texto. Llamarlo
+  // con el CSV crudo no es el camino del usuario y además no anda.
+  const subida = await enElMotor(pc, 'importar.js', 'importarProductos', [leida.filas]);
+  afirmar(subida.ok, `no se pudo subir la planilla con el hueco: ${subida.error}`);
+  await esperar(1200);
+
+  const conHuecoNuevo = await leer('empresas/empresa/productos/ARR-1K');
+  // EN MAYÚSCULAS: una posición se nombra igual en toda la plataforma, y
+  // pick-03 en minúsculas apuntaría a un hueco que no existe sin que nadie
+  // entienda por qué la pantalla dice que ese hueco no está.
+  afirmar(conHuecoNuevo?.posicionDePicking === 'PICK-03',
+    `el hueco entró como ${conHuecoNuevo?.posicionDePicking} y tiene que quedar PICK-03`);
+  afirmar(conHuecoNuevo?.minimoEnPicking === 24 && conHuecoNuevo?.maximoEnPicking === 96,
+    `los dos números del hueco no entraron: mínimo ${conHuecoNuevo?.minimoEnPicking}, entra ${conHuecoNuevo?.maximoEnPicking}`);
+
+  const bajada = await enElMotor(pc, 'importar.js', 'exportarProductos');
+  afirmar(bajada.ok, `no se pudo bajar el maestro: ${bajada.error}`);
+  const csv = String(bajada.dato || '');
+  const elRenglon = csv.split('\n').find((l) => l.startsWith('ARR-1K')) || '';
+  afirmar(/hueco_picking/.test(csv),
+    'la planilla que baja no trae la columna del hueco: al volver a subirla se lo borra a todos');
+  afirmar(/PICK-03/.test(elRenglon), `la planilla que baja no trae el hueco cargado: ${elRenglon}`);
+  afirmar(/minimo_picking/.test(csv) && /;24;/.test(elRenglon),
+    `la planilla que baja no trae los números del hueco: ${elRenglon}`);
+
+  // Y el que no hace picking no ve tres columnas que no va a llenar nunca.
+  const modeloSinPicking = await pc.evaluate(async () => {
+    const n = await import('./js/nube.js');
+    const antes = n.MODULOS.picking;
+    n.MODULOS.picking = false;
+    const m = await import('./js/importar.js');
+    const csv = m.modeloDeProductos();
+    n.MODULOS.picking = antes;
+    return csv.split('\n')[0];
+  });
+  afirmar(!/hueco_picking/.test(modeloSinPicking),
+    `con el módulo apagado el archivo modelo igual trae las columnas del hueco: ${modeloSinPicking}`);
+
+  // ================================================== 15. el libro cierra
   const descuadre = await elLibroCierra(pc);
   afirmar(descuadre.length === 0, `después de toda la reposición el libro no cierra: ${descuadre.slice(0, 3).join(' | ')}`);
 

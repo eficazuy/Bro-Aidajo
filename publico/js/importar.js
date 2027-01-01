@@ -37,6 +37,25 @@ const COLUMNAS_PRODUCTO = [
   { campo: 'controlaLote', rotulo: 'Lleva lote', palabras: ['controla_lote', 'lleva lote', 'lote'] },
   { campo: 'controlaVencimiento', rotulo: 'Lleva vencimiento', palabras: ['controla_vencimiento', 'vencimiento', 'vence'] },
   { campo: 'peso', rotulo: 'Peso', palabras: ['peso_kg', 'peso'] },
+  // EL HUECO DE PICKING ENTRA POR LA PLANILLA.
+  //
+  // Sin estas tres columnas el hueco se cargaba de a un producto por vez, en su
+  // ficha. Para los quince que más se mueven va; para doscientos no lo hace
+  // nadie, y un módulo que nadie carga es un módulo que no existe. El camino de
+  // verdad es el que ya usa todo lo demás acá: bajar el maestro, llenar tres
+  // columnas en la planilla y volver a subirlo.
+  //
+  // VAN ARRIBA DEL STOCK MÍNIMO, y el orden es el arreglo, no un gusto: acá la
+  // primera columna cuya palabra encaja se lleva el dato, y "minimo" a secas es
+  // del stock mínimo. Puestas abajo, el stock mínimo se quedaba con la columna
+  // "minimo_picking" y el mínimo del hueco entraba vacío, sin que nadie avisara
+  // nada. Es el mismo tropiezo que el del código a secas, doce líneas más abajo.
+  //
+  // Y son dos cosas distintas: el de acá dice cuándo BAJAR mercadería al hueco;
+  // el stock mínimo, cuándo pedirle al proveedor.
+  { campo: 'posicionDePicking', rotulo: 'Hueco de picking', palabras: ['hueco_picking', 'hueco de picking', 'posicion_picking', 'posicion de picking', 'picking'] },
+  { campo: 'minimoEnPicking', rotulo: 'Mínimo en el hueco', palabras: ['minimo_picking', 'minimo en el hueco', 'minimo hueco'] },
+  { campo: 'maximoEnPicking', rotulo: 'Cuánto entra en el hueco', palabras: ['maximo_picking', 'entra_en_el_hueco', 'maximo hueco', 'capacidad hueco'] },
   { campo: 'stockMinimo', rotulo: 'Stock mínimo', palabras: ['stock_minimo', 'minimo'] },
   { campo: 'precio', rotulo: 'Precio', palabras: ['precio', 'importe'] },
   { campo: 'marca', rotulo: 'Marca', palabras: ['marca'] },
@@ -83,10 +102,15 @@ export function modeloDeProductos() {
   const enc = ['sku', 'descripcion', 'unidad_base', 'marca', 'familia', 'proveedor', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo', 'estado'];
   if (MODULOS.lotes) enc.push('controla_lote', 'controla_vencimiento');
   if (MODULOS.precios) enc.push('precio');
+  // Las tres del hueco sólo si el módulo está prendido: al que no hace picking
+  // no se le muestran tres columnas que no va a llenar nunca. Van en el archivo
+  // modelo Y en la exportación: si faltaran en una, la planilla que baja no
+  // traería el hueco, y el que la corrige y la vuelve a subir lo borraría.
+  if (MODULOS.picking) enc.push('hueco_picking', 'minimo_picking', 'maximo_picking');
 
   const ejemplo = [
-    { sku: 'CER-473', descripcion: 'Cerveza rubia 473 cc', unidad_base: 'UN', marca: 'Nativa', familia: 'Bebidas', proveedor: 'Cervecera del Sur', estado: 'activo', codigo_barras: '7730123456789', presentacion: 'Caja x12', codigo_barras_presentacion: '17730123456786', unidades_por_presentacion: 12, peso_kg: 0.5, stock_minimo: 240, controla_lote: 'si', controla_vencimiento: 'si', precio: 48 },
-    { sku: 'AGU-2L', descripcion: 'Agua sin gas 2 L', unidad_base: 'UN', marca: 'Fuente', familia: 'Bebidas', proveedor: 'Aguas del Este', estado: 'activo', codigo_barras: '7730987654321', presentacion: 'Pack x6', codigo_barras_presentacion: '', unidades_por_presentacion: 6, peso_kg: 2, stock_minimo: '', controla_lote: 'no', controla_vencimiento: 'si', precio: 62 }
+    { sku: 'CER-473', descripcion: 'Cerveza rubia 473 cc', unidad_base: 'UN', marca: 'Nativa', familia: 'Bebidas', proveedor: 'Cervecera del Sur', estado: 'activo', codigo_barras: '7730123456789', presentacion: 'Caja x12', codigo_barras_presentacion: '17730123456786', unidades_por_presentacion: 12, peso_kg: 0.5, stock_minimo: 240, controla_lote: 'si', controla_vencimiento: 'si', precio: 48, hueco_picking: 'PICK-01', minimo_picking: 48, maximo_picking: 240 },
+    { sku: 'AGU-2L', descripcion: 'Agua sin gas 2 L', unidad_base: 'UN', marca: 'Fuente', familia: 'Bebidas', proveedor: 'Aguas del Este', estado: 'activo', codigo_barras: '7730987654321', presentacion: 'Pack x6', codigo_barras_presentacion: '', unidades_por_presentacion: 6, peso_kg: 2, stock_minimo: '', controla_lote: 'no', controla_vencimiento: 'si', precio: 62, hueco_picking: '', minimo_picking: '', maximo_picking: '' }
   ];
   return armarCSV(enc, ejemplo);
 }
@@ -206,6 +230,12 @@ export async function importarProductos(filas) {
       siTrae('controlaVencimiento', 'controlaVencimiento', siNo);
       siTrae('peso', 'peso', numeroDe);
       siTrae('stockMinimo', 'stockMinimo', numeroDe);
+      // El hueco en mayúsculas y sin espacios de los costados: una posición se
+      // nombra igual en toda la plataforma, y "pick-01" con minúsculas apuntaría
+      // a un hueco que no existe y nadie entendería por qué.
+      siTrae('posicionDePicking', 'posicionDePicking', (x) => String(x).trim().toUpperCase());
+      siTrae('minimoEnPicking', 'minimoEnPicking', numeroDe);
+      siTrae('maximoEnPicking', 'maximoEnPicking', numeroDe);
       siTrae('precio', 'precio', numeroDe);
       siTrae('marca', 'marca', String);
       siTrae('familia', 'familia', String);
@@ -272,6 +302,11 @@ export async function exportarProductos() {
   const enc = ['sku', 'descripcion', 'unidad_base', 'marca', 'familia', 'proveedor', 'codigo_barras', 'presentacion', 'codigo_barras_presentacion', 'unidades_por_presentacion', 'peso_kg', 'stock_minimo', 'estado'];
   if (MODULOS.lotes) enc.push('controla_lote', 'controla_vencimiento');
   if (MODULOS.precios) enc.push('precio');
+  // Las tres del hueco sólo si el módulo está prendido: al que no hace picking
+  // no se le muestran tres columnas que no va a llenar nunca. Van en el archivo
+  // modelo Y en la exportación: si faltaran en una, la planilla que baja no
+  // traería el hueco, y el que la corrige y la vuelve a subir lo borraría.
+  if (MODULOS.picking) enc.push('hueco_picking', 'minimo_picking', 'maximo_picking');
 
   const filas = productos.map((p) => {
     const base = (p.presentaciones || []).find((x) => x.esBase) || {};
@@ -290,6 +325,9 @@ export async function exportarProductos() {
       unidades_por_presentacion: otra.unidades ?? '',
       peso_kg: p.peso ?? '',
       stock_minimo: p.stockMinimo ?? '',
+      hueco_picking: p.posicionDePicking || '',
+      minimo_picking: p.minimoEnPicking ?? '',
+      maximo_picking: p.maximoEnPicking ?? '',
       controla_lote: p.controlaLote ? 'si' : 'no',
       controla_vencimiento: p.controlaVencimiento ? 'si' : 'no',
       precio: p.precio ?? ''
