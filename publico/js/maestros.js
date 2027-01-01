@@ -47,6 +47,14 @@ export const CAMPOS_DEL_PRODUCTO = [
 
   { campo: 'zonaPreferida', rotulo: 'Zona donde va guardado', como: 'texto', de: 'Almacenamiento' },
   { campo: 'posicionDePicking', rotulo: 'Posición fija de picking', como: 'texto', de: 'Almacenamiento' },
+  // CUÁNTO TIENE QUE HABER EN ESE HUECO, que no es lo mismo que el stock
+  // mínimo de más abajo. Aquél dice cuándo pedirle al proveedor; estos dos
+  // dicen cuándo bajar mercadería de los racks al hueco de donde se prepara.
+  // Son dos preguntas distintas y se contestan con números distintos: se puede
+  // tener el depósito lleno y el hueco de picking vacío, que es el caso en el
+  // que el que prepara camina de más sin que falte nada.
+  { campo: 'minimoEnPicking', rotulo: 'Mínimo en el hueco de picking', como: 'numero', de: 'Almacenamiento', soloConPicking: true },
+  { campo: 'maximoEnPicking', rotulo: 'Cuánto entra en el hueco', como: 'numero', de: 'Almacenamiento', soloConPicking: true },
   { campo: 'apiladoMaximo', rotulo: 'Cuántos pallets se apilan', como: 'entero', de: 'Almacenamiento' },
   { campo: 'condicion', rotulo: 'Condición', como: 'lista', opciones: CONDICIONES, de: 'Almacenamiento' },
 

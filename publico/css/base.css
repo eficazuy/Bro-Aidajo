@@ -1164,3 +1164,37 @@ button.tarjeta.cifra[aria-pressed="true"] { border-color: var(--acento); }
   text-transform: uppercase;
   color: var(--tinta-suave);
 }
+
+/* CUÁNTO LE QUEDA AL HUECO DE PICKING.
+   Dos números ("hay 40 de 200") se leen, pero no se comparan: veinte renglones
+   de dos números obligan a hacer veinte divisiones mentales. La barra contesta
+   de un vistazo cuál está peor, que es lo único que el encargado necesita
+   saber para decidir a quién manda primero.
+   Lleva su propio aria-label con el porcentaje dicho en palabras, porque una
+   barra sin texto no existe para un lector de pantalla. */
+.cuanto-queda {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--borde) 70%, transparent);
+  overflow: hidden;
+  margin-top: 10px;
+  max-width: 320px;
+}
+.cuanto-queda span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tinta-suave);
+}
+/* Bajo del mínimo va en naranja, que es el color con el que esta plataforma
+   dice "mirá esto". Rojo no: no está roto, hay que ir a reponerlo. */
+.cuanto-queda span.poco { background: var(--acento); }
+
+/* Por qué ese hueco no se puede reponer. Va en el renglón, donde se toma la
+   decisión, y no escondido en un detalle: con el motivo adelante el encargado
+   resuelve, y con un renglón en gris sin explicación, pregunta. */
+.por-que-no { color: var(--tinta-suave); font-style: italic; }
+
+/* Dos campos angostos, uno al lado del otro, adentro de un renglón de lista. */
+.dos-angosto { gap: 10px; max-width: 220px; }
+.dos-angosto .campo { margin: 0; }

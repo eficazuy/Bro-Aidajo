@@ -152,6 +152,10 @@ const TODAS = [
   { id: 'stock', grupo: 'La mercadería', nombre: 'Lo que hay', traer: () => import('./pantalla-existencias.js').then((m) => m.pintarExistencias) },
   { id: 'pallets', grupo: 'La mercadería', nombre: 'Pallets', traer: () => import('./pantalla-pallets.js').then((m) => m.pintarPallets) },
   { id: 'cargas', grupo: 'La mercadería', nombre: 'Cargas', traer: () => import('./pantalla-importaciones.js').then((m) => m.pintarImportaciones), modulo: 'importaciones' },
+  // Va con la mercadería y no con el trabajo: la pregunta que contesta es qué
+  // hueco se queda vacío, no quién hace qué. Las tareas que salen de ahí
+  // aparecen en Tareas, como todas.
+  { id: 'picking', grupo: 'La mercadería', nombre: 'Huecos de picking', traer: () => import('./pantalla-picking.js').then((m) => m.pintarPicking), modulo: 'picking' },
   { id: 'ajustes', grupo: 'El trabajo', nombre: 'Ajustes', traer: () => import('./pantalla-ajustes.js').then((m) => m.pintarAjustes) },
   { id: 'tareas', grupo: 'El trabajo', nombre: 'Tareas', traer: () => import('./pantalla-tareas.js').then((m) => m.pintarTareas), modulo: 'tareas' },
   { id: 'conteos', grupo: 'El trabajo', nombre: 'Inventarios', traer: () => import('./pantalla-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' },

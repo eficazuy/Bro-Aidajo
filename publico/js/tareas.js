@@ -73,7 +73,11 @@ export async function mandarTarea({
       palletId: ref.palletId || null,
       sku: ref.sku || null,
       importacionId: ref.importacionId || null,
-      conteoId: ref.conteoId || null
+      conteoId: ref.conteoId || null,
+      // Marca que esta tarea es una reposición de picking. Va acá y no se
+      // adivina leyendo la instrucción: el texto lo escribe una persona y
+      // cualquiera puede escribir "reponer" en una tarea que no lo es.
+      esReposicion: ref.esReposicion === true
     },
     vence: vence || null,
     estado: 'pendiente',

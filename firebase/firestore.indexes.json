@@ -221,6 +221,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "movimientos",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "tipo",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "cuando",
+          "order": "DESCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []

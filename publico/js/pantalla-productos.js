@@ -209,7 +209,8 @@ async function verFicha(donde, sku) {
   let solapa = 'ficha';
 
   const grupos = [...new Set(CAMPOS_DEL_PRODUCTO
-    .filter((c) => !(c.soloConLotes && !MODULOS.lotes) && !(c.soloConPrecios && !MODULOS.precios))
+    .filter((c) => !(c.soloConLotes && !MODULOS.lotes) && !(c.soloConPrecios && !MODULOS.precios)
+      && !(c.soloConPicking && !MODULOS.picking))
     .map((c) => c.de))];
 
   const pintar = async () => {
