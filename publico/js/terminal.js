@@ -78,6 +78,7 @@ const PANTALLAS = [
   { id: 'conteos', traer: () => import('./terminal-conteos.js').then((m) => m.pintarConteos), modulo: 'conteos' },
   { id: 'tareas', traer: () => import('./terminal-tareas.js').then((m) => m.pintarTareas), modulo: 'tareas' },
   { id: 'pedidos', traer: () => import('./terminal-pedidos.js').then((m) => m.pintarPedidos), modulo: 'pedidos' },
+  { id: 'bultos', traer: () => import('./terminal-bultos.js').then((m) => m.pintarBultos), modulo: 'packing' },
   { id: 'recreo', traer: () => import('./terminal-recreo.js').then((m) => m.pintarRecreo) }
 ];
 
@@ -236,6 +237,9 @@ function turno() {
         ${MODULOS.pedidos ? `<button class="tecla" data-ir="pedidos">
           <svg viewBox="0 0 24 24"><path d="M6 2h12l2 6H4z"/><path d="M5 8v12h14V8"/><path d="M10 12h4"/></svg>
           <strong>Pedidos</strong><span>Preparar lo que sale</span></button>` : ''}
+        ${MODULOS.packing ? `<button class="tecla" data-ir="bultos">
+          <svg viewBox="0 0 24 24"><path d="M3 7l9-4 9 4v10l-9 4-9-4z"/><path d="M3 7l9 4 9-4"/><path d="M12 11v10"/></svg>
+          <strong>Bultos</strong><span>Embalar y despachar</span></button>` : ''}
         ${MODULOS.tareas ? `<button class="tecla" data-ir="tareas">
           <svg viewBox="0 0 24 24"><path d="M9 11l2 2 5-5"/><rect x="4" y="3" width="16" height="18" rx="2"/></svg>
           <strong>Tareas</strong><span>Lo que hay para hacer</span></button>` : ''}
@@ -405,10 +409,15 @@ async function arrancar(usuario) {
 
   // 2. Llega con la etiqueta de un pallet o de una posición pegada en el
   //    rack: se abre eso directo, sin pasar por el menú.
+  //    La etiqueta de un BULTO abre el control de salida, no el bulto: quien
+  //    escanea una caja está parado en la puerta con el camión esperando, y lo
+  //    que necesita es la cámara prendida para las otras tres, no la ficha de
+  //    ésta. El primer escaneo ya cuenta como pasado.
   const directo = pedido.get('p') ? `cosa/${encodeURIComponent(pedido.get('p'))}`
-    : pedido.get('u') ? `cosa/${encodeURIComponent(pedido.get('u'))}` : null;
+    : pedido.get('u') ? `cosa/${encodeURIComponent(pedido.get('u'))}`
+      : pedido.get('b') ? `bultos/puerta/${encodeURIComponent(pedido.get('b'))}` : null;
   if (directo) {
-    sacarDeLaDireccion('p', 'u');
+    sacarDeLaDireccion('p', 'u', 'b');
     await ir(directo);
     return;
   }

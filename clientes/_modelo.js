@@ -32,5 +32,6 @@ export const MODULOS = {
   lotes:         false,  // lote y vencimiento. Hay empresas que no los usan
   pedidos:       false,  // el módulo de salida y el perfil vendedor
   precios:       false,  // sólo tiene sentido con pedidos prendido
-  picking:       false   // los huecos fijos de picking y su reposición
+  picking:       false,  // los huecos fijos de picking y su reposición
+  packing:       false   // bultos, etiquetas y control de salida en la puerta
 };

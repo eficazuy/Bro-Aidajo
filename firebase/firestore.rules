@@ -474,6 +474,49 @@ service cloud.firestore {
         allow delete: if false;
       }
 
+      // LOS BULTOS: las cajas que salen del depósito.
+      //
+      // El que embala es el mismo que preparó, así que lo arma el depósito. Lo
+      // que el depósito NO puede es cambiar lo que una caja dice tener después
+      // de etiquetada: la etiqueta ya está pegada y el cliente va a contar
+      // contra ella. Corregir un reparto se hace anulando el bulto y armando
+      // otro, que deja las dos cosas escritas.
+      //
+      // Y marcar la salida no la puede deshacer nadie. "Esta caja salió a las
+      // 16:40 y la despachó Richard" es la única respuesta que sirve cuando el
+      // cliente dice que le faltó una: si se pudiera volver atrás, no sirve.
+      match /bultos/{bulto} {
+        allow read: if soyDe(empresa);
+        allow create: if soyDelDeposito(empresa)
+          && request.resource.data.estado == 'armado'
+          && request.resource.data.armadoPor.uid == request.auth.uid
+          && request.resource.data.pedidoId is string
+          && request.resource.data.contenido.size() > 0;
+        allow update: if soyDelDeposito(empresa)
+          // El contenido y el pedido no se tocan nunca más.
+          && request.resource.data.contenido == resource.data.contenido
+          && request.resource.data.pedidoId == resource.data.pedidoId
+          && request.resource.data.numero == resource.data.numero
+          && (
+            // Sale: lo firma quien lo escanea en la puerta, y de ahí no vuelve.
+            (resource.data.estado == 'armado'
+              && request.resource.data.estado == 'salido'
+              && request.resource.data.salidaPor.uid == request.auth.uid)
+            // O se anula, con su motivo, mientras no haya salido.
+            || (resource.data.estado == 'armado'
+              && request.resource.data.estado == 'anulado'
+              && request.resource.data.anuladoPorque is string
+              && request.resource.data.anuladoPorque.size() > 0)
+            // O se le corrige el peso declarado, que es lo único que se
+            // corrige: el resto de la etiqueta ya se imprimió.
+            || (request.resource.data.estado == resource.data.estado
+              && request.resource.data.estado == 'armado')
+          );
+        // Un bulto no se borra: la etiqueta ya se imprimió y puede estar pegada
+        // en una caja. Se anula, que deja dicho por qué.
+        allow delete: if false;
+      }
+
       // --------------------------------------------------------- la salida
       // Los clientes los carga la oficina. El vendedor los lee para poder
       // pedir, y no los escribe: si pudiera, el mismo cliente termina cargado
@@ -614,7 +657,10 @@ service cloud.firestore {
         // pallet es el trabajo del piso y no puede depender de que haya alguien
         // en la oficina.
         allow write: if soyAdmin(empresa)
-          || (soyDelDeposito(empresa) && contador == 'pallets')
+          // Y el de los bultos, por el mismo motivo: el que cierra la caja es
+          // el que la preparó, a las seis de la tarde, y el número de la
+          // etiqueta no puede esperar a que alguien abra la oficina.
+          || (soyDelDeposito(empresa) && contador in ['pallets', 'bultos'])
           // El de los pedidos lo mueve también el vendedor: tomar un pedido es
           // su trabajo y no puede depender de que la oficina esté abierta.
           || (soyVendedor(empresa) && contador == 'pedidos');

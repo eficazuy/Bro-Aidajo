@@ -33,5 +33,6 @@ export const MODULOS = {
   lotes:         true,   // acá prendido: es la instalación que se muestra
   pedidos:       true,   // acá prendido: es la instalación que se muestra
   precios:       true,   // acá prendido: es la instalación que se muestra
-  picking:       true    // acá prendido: es la instalación que se muestra
+  picking:       true,   // acá prendido: es la instalación que se muestra
+  packing:       true    // acá prendido: es la instalación que se muestra
 };

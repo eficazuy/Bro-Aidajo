@@ -5,7 +5,7 @@
   "description": "Herramientas de desarrollo. NADA de esto se sube por FTP: lo que se sube es publico/.",
   "scripts": {
     "emulador": "cd firebase && firebase emulators:start --project de-prueba --only firestore,auth",
-    "probar": "node pruebas/probar-consultas.js && node pruebas/probar-desde-afuera.js && node pruebas/probar-qr.js && node pruebas/probar-gestion.js && node pruebas/probar-paso-1.js && node pruebas/probar-paso-2.js && node pruebas/probar-paso-3.js && node pruebas/probar-paso-4.js && node pruebas/probar-paso-5.js && node pruebas/probar-terminal.js && node pruebas/probar-conteos.js && node pruebas/probar-tareas.js && node pruebas/probar-pedidos.js && node pruebas/probar-stock-firme.js && node pruebas/probar-pedidos-firmes.js && node pruebas/probar-ficha-producto.js && node pruebas/probar-ventanas.js && node pruebas/probar-cierre.js && node pruebas/probar-las-cinco.js && node pruebas/probar-picking.js",
+    "probar": "node pruebas/probar-consultas.js && node pruebas/probar-desde-afuera.js && node pruebas/probar-qr.js && node pruebas/probar-gestion.js && node pruebas/probar-paso-1.js && node pruebas/probar-paso-2.js && node pruebas/probar-paso-3.js && node pruebas/probar-paso-4.js && node pruebas/probar-paso-5.js && node pruebas/probar-terminal.js && node pruebas/probar-conteos.js && node pruebas/probar-tareas.js && node pruebas/probar-pedidos.js && node pruebas/probar-stock-firme.js && node pruebas/probar-pedidos-firmes.js && node pruebas/probar-ficha-producto.js && node pruebas/probar-ventanas.js && node pruebas/probar-cierre.js && node pruebas/probar-las-cinco.js && node pruebas/probar-picking.js && node pruebas/probar-bultos.js",
     "probar-stock-firme": "node pruebas/probar-stock-firme.js",
     "probar-ficha-producto": "node pruebas/probar-ficha-producto.js",
     "probar-ventanas": "node pruebas/probar-ventanas.js",
@@ -25,7 +25,8 @@
     "probar-pedidos": "node pruebas/probar-pedidos.js",
     "probar-gestion": "node pruebas/probar-gestion.js",
     "probar-pedidos-firmes": "node pruebas/probar-pedidos-firmes.js",
-    "probar-picking": "node pruebas/probar-picking.js"
+    "probar-picking": "node pruebas/probar-picking.js",
+    "probar-bultos": "node pruebas/probar-bultos.js"
   },
   "devDependencies": {
     "firebase-tools": "13.35.1",
