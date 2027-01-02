@@ -1,7 +1,12 @@
 # Separar la Bro° original en su propio proyecto
 
-**Esto es una propuesta. No toqué ni una regla ni un dato.** Hay que decidir
-antes de hacer nada, y la decisión es tuya.
+**Esto es una propuesta. No toqué ni una regla ni un dato.**
+
+**DECIDIDO el 2/1/2027: no hay datos en uso en la Bro° original.** Eso saca del
+medio la única parte cara. El proyecto nuevo arranca vacío, no hay nada que
+exportar, nada que volver a importar y ningún uid que reescribir. Lo que queda
+abajo sobre mudar datos ya no aplica; se deja escrito porque explica por qué la
+separación se hace en este sentido y no en el otro.
 
 ## Qué está pasando hoy
 
@@ -21,6 +26,23 @@ tienen ningún `match` de último recurso.
 
 Resultado: **la app original no puede leer ni escribir nada**. No es que
 sincronice mal; no sincroniza. Es lo que vos ya viste.
+
+### Y ahora sé exactamente cuándo se rompió
+
+Leí las reglas de la app original, que están en su propia carpeta
+(`firebase/firestore.rules` de la Bro°). Son buenas y son completas: cada uno
+entra sólo a su depósito, el plan y la fecha de alta los escribe el servidor una
+sola vez, y el aviso de alta es un buzón que nadie puede leer ni reescribir.
+
+El punto es que **publicar un juego de reglas reemplaza el anterior entero**. No
+se suman: se pisan. Así que la app original dejó de funcionar **el 1/1/2027 a las
+21:03**, el minuto exacto en que publicaste las reglas de esta plataforma. No se
+rompió de a poco ni se desconfiguró: la reemplazaron.
+
+Eso es una buena noticia para la separación, porque quiere decir que **en el
+proyecto no hay nada mezclado**. No hay que desenredar: la app vieja está afuera
+y lo único que falta es darle una casa propia donde sus reglas vuelvan a estar
+publicadas.
 
 ## Por qué no recomiendo agregarle las reglas
 
@@ -93,15 +115,37 @@ importen?**
   los tres que toca datos de verdad, y no lo haría sin mostrarte antes, documento
   por documento, qué se mueve y adónde.
 
-## Lo que hace falta de tu lado
+## Lo que hace falta de tu lado, ahora que no hay datos
 
-1. **Decir si hay datos en uso** en la Bro° original, y de cuánta gente.
-2. **Crear el proyecto nuevo en la consola** (como el primero: crear la empresa y
-   el primer admin nunca se hace desde la app, a propósito).
-3. **Pasarme su configuración web**, que no es secreta y se versiona.
+1. **Crear el proyecto nuevo en la consola**, con Firestore y Authentication
+   (correo y contraseña, que es como entra la app original).
+2. **Publicar ahí las reglas de la Bro°**, que ya existen y están escritas: el
+   archivo `firebase/firestore.rules` de su propia carpeta. No hay que escribir
+   ninguna regla nueva.
+3. **Instalar la extensión Trigger Email** en el proyecto nuevo. Ojo con ésta,
+   que es la que se olvida: la colección `altas` no la lee la app, la lee esa
+   extensión para mandarte el aviso de cada alta nueva a
+   `hola@sofisticado.uy`. Si el proyecto nuevo no la tiene, **las altas van a
+   seguir funcionando y los avisos no van a llegar nunca, sin un solo error**.
+   Es exactamente la clase de falla que se descubre seis meses después.
+4. **Pasarme su configuración web**, que no es secreta y se versiona.
 
-Con eso armo el cambio de configuración de la app original y el guion de la
-mudanza, con los documentos a la vista antes de tocar uno.
+Con eso te dejo armado el bloque de configuración listo para reemplazar.
+
+## Un detalle que conviene arreglar de paso
+
+La copia de la app original que tengo acá tiene la configuración **sin
+completar**: dice `PONER-LA-API-KEY`, `PONER-EL-PROJECT-ID` y así. O sea que la
+configuración de verdad vive **solamente** en el archivo que está subido a tu
+hosting, escrita a mano alguna vez, y no en ninguna copia del código.
+
+Es justo el problema que ya decidiste sacar de esta plataforma: *un paso manual
+antes de cada publicación es un error esperando*. Si algún día hay que volver a
+subir la app original, el que la suba va a pisar la configuración con los
+`PONER` y la app va a dejar de abrir, sin que nada diga por qué.
+
+Ya que hay que tocar ese bloque igual para la mudanza, lo dejaría con la
+configuración del proyecto nuevo **escrita adentro**, como se hizo acá.
 
 ## Lo que NO propongo, y por qué
 
