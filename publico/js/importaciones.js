@@ -358,7 +358,9 @@ export async function ingresarAlStock(id, { ubicacion, palletId = null }) {
         bultos: l.unidadesPorPresentacion ? buenas / l.unidadesPorPresentacion : null,
         hacia: { ubicacion, palletId: palletId || SIN_PALLET },
         ref: { importacionId: id },
-        clave: `ING-${id}-${l.sku}`.replaceAll('/', '-').slice(0, 1400),
+        // Por LÍNEA y no por producto: el mismo producto en dos lotes son dos
+        // líneas, y con la misma clave la carga entera se rechazaba.
+        clave: `ING-${id}-${l.lineaId}`.replaceAll('/', '-').slice(0, 1400),
         lote
       });
       entraron++;
@@ -379,7 +381,7 @@ export async function ingresarAlStock(id, { ubicacion, palletId = null }) {
         motivo: 'Llegó dañado',
         hacia: { ubicacion: CUARENTENA, palletId: SIN_PALLET },
         ref: { importacionId: id },
-        clave: `ING-${id}-${l.sku}-DANADO`.replaceAll('/', '-').slice(0, 1400),
+        clave: `ING-${id}-${l.lineaId}-DANADO`.replaceAll('/', '-').slice(0, 1400),
         lote
       });
       aCuarentena += rotas;

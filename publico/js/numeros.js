@@ -41,7 +41,14 @@ export function leerCantidad(texto, unidadBase = 'UN') {
   let cantidad = null;
   let pregunta = null;
 
-  if (cuerpo.includes(',')) {
+  if (/,\d{3}\.\d/.test(cuerpo)) {
+    // 1,234.5 está escrito a la americana: acá no se adivina, se pregunta.
+    return { cantidad: null, comoSeLee: '', pregunta: null, porque: `"${texto}" no se entiende: escribí los decimales con coma, como 1.234,5.` };
+  }
+  if (/^0\.\d+$/.test(cuerpo)) {
+    // 0.500 no puede ser quinientos: nadie escribe un millar que empieza en cero.
+    cantidad = Number(cuerpo);
+  } else if (cuerpo.includes(',')) {
     // La coma manda: es el decimal.
     cantidad = Number(cuerpo.replace(/\./g, '').replace(',', '.'));
   } else if (cuerpo.includes('.')) {

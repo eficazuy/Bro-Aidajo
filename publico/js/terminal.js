@@ -398,6 +398,29 @@ async function arrancar(usuario) {
   yo = await quienSoy(usuario.uid);
   if (!yo || yo.rol !== 'bro') { pedileElQR(); return; }
 
+  // LO QUE LA BASE RECHAZA SE DICE, Y QUEDA HASTA QUE ALGUIEN LO CIERRE. El
+  // que trabajó sin señal ya está en otro pasillo: si no se entera, cree que
+  // movió un pallet que sigue donde estaba.
+  const { alFallarUnaEscritura } = await import('./stock.js');
+  alFallarUnaEscritura((e, que) => {
+    const caja = document.createElement('div');
+    caja.className = 'rechazo';
+    caja.setAttribute('role', 'alert');
+    const dicho = document.createElement('p');
+    const deQue = que?.palletId || que?.sku || 'algo que hiciste';
+    const porque = /permission|insufficient/i.test(String(e?.message || ''))
+      ? 'otra persona lo tocó antes, o esa posición se está contando.' : (e?.message || 'no dijo por qué');
+    dicho.innerHTML = '<strong>No quedó guardado</strong>';
+    dicho.append(` ${deQue}: ${porque} Fijate cómo está ahora antes de seguir.`);
+    const boton = document.createElement('button');
+    boton.className = 'boton chico';
+    boton.textContent = 'Entendido';
+    boton.onclick = () => caja.remove();
+    caja.append(dicho, boton);
+    document.body.appendChild(caja);
+    navigator.vibrate?.([120, 80, 120]);
+  });
+
   // LA TAREA SE CIERRA CON EL TRABAJO: a partir de acá, cada movimiento que el
   // Bro escriba cierra la tarea que cumple, sin que él tenga que tildar nada.
   if (MODULOS.tareas) {

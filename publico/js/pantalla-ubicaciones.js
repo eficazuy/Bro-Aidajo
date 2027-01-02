@@ -173,9 +173,15 @@ function editar(u, donde) {
     nivel: tapa.querySelector('#nivel').value,
     hueco: tapa.querySelector('#hueco').value
   });
-  const nombreQueQueda = () => (libre.checked
-    ? tapa.querySelector('#codigo').value.trim().toUpperCase()
-    : componerCodigo(partes()));
+  // EL NOMBRE NO CAMBIA SI NADIE TOCÓ LO QUE LO ARMA. Una posición cargada por
+  // planilla puede llamarse 03-12-B-02 y tener anotado el nivel 2: corregirle
+  // la zona la rebautizaba 03-12-02-02, y la etiqueta del rack quedaba mal.
+  const comoVino = componerCodigo(partes());
+  const nombreQueQueda = () => {
+    if (libre.checked) return tapa.querySelector('#codigo').value.trim().toUpperCase();
+    const armado = componerCodigo(partes());
+    return !esAlta && armado === comoVino ? u.codigo : armado;
+  };
   const refrescarNombre = () => {
     campoLibre.hidden = !libre.checked;
     const n = nombreQueQueda();

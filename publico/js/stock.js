@@ -215,6 +215,16 @@ export function registrarMovimiento({
   const lote = loteDeAfuera || writeLote(db);
   lote.set(doc(db, 'empresas', EMPRESA.id, 'movimientos', clave), movimiento);
 
+  // Lo que se suelta, sumado por existencia. Si es la misma de donde sale la
+  // mercadería, baja junto con la cantidad EN UNA SOLA ESCRITURA: en dos, la
+  // base mira la primera y ve menos mercadería que la comprometida.
+  const porSoltar = new Map();
+  const soltar = (llave, cuanto) => { if (cuanto) porSoltar.set(llave, (porSoltar.get(llave) || 0) + cuanto); };
+  for (const r of (Array.isArray(liberaReserva) ? liberaReserva : [])) {
+    soltar(llaveDeExistencia({ ...r, sku, loteId: r.loteId ?? loteId }), r?.cantidad);
+  }
+  if (liberaReserva === true && verbo.resta && desde) soltar(llaveDeExistencia({ ...desde, sku, loteId }), c);
+
   const tocar = (donde, signo) => {
     const llave = llaveDeExistencia({ ...donde, sku, loteId });
     const campos = {
@@ -235,6 +245,10 @@ export function registrarMovimiento({
     // es exactamente lo contrario de para lo que existe el FEFO. Y un lote
     // bloqueado a mano se destrababa solo porque alguien le sacó una unidad.
     if (vencimiento !== null && vencimiento !== undefined) campos.vencimiento = vencimiento;
+    if (signo < 0 && porSoltar.has(llave)) {
+      campos.reservado = increment(-porSoltar.get(llave));
+      porSoltar.delete(llave);
+    }
     lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llave), campos, { merge: true });
   };
   if (verbo.resta && desde) tocar(desde, -1);
@@ -249,15 +263,9 @@ export function registrarMovimiento({
   // posición no siempre estaba reservado ahí: la plataforma sugirió sacar de
   // dos lados y el Bro sacó todo de uno. Entonces lo que se suelta es la
   // reserva de donde estaba, y el que llama dice de dónde.
-  for (const r of (Array.isArray(liberaReserva) ? liberaReserva : [])) {
-    if (!r?.cantidad) continue;
-    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llaveDeExistencia({ ...r, sku, loteId: r.loteId ?? loteId })), {
-      reservado: increment(-r.cantidad)
-    }, { merge: true });
-  }
-  if (liberaReserva === true && verbo.resta && desde) {
-    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llaveDeExistencia({ ...desde, sku, loteId })), {
-      reservado: increment(-c)
+  for (const [llave, cuanto] of porSoltar) {
+    lote.set(doc(db, 'empresas', EMPRESA.id, 'existencias', llave), {
+      reservado: increment(-cuanto)
     }, { merge: true });
   }
 
@@ -285,13 +293,35 @@ export function registrarMovimiento({
  * una pantalla trabada en el fondo del depósito, que es justo lo que este
  * proyecto no hace.
  */
-export async function mandarLote(lote, traducir = (e) => e) {
-  const promesa = lote.commit().catch((e) => { throw traducir(e); });
+export async function mandarLote(lote, traducir = (e) => e, que = null) {
+  // Mientras la pantalla espera, el error se muestra ahí. Después, el que lo
+  // hizo ya se fue a seguir trabajando: entonces se avisa fuerte y aparte,
+  // porque un rechazo en silencio es mercadería que él cree que movió.
+  let esperando = true;
+  const promesa = lote.commit().catch((e) => {
+    const dicho = traducir(e);
+    if (!esperando) avisarFalla(dicho, que);
+    throw dicho;
+  });
+  promesa.catch(() => { /* ya se avisó, o lo muestra la pantalla que espera */ });
+
   const hayRed = typeof navigator === 'undefined' || navigator.onLine !== false;
-  if (hayRed) await promesa;
-  else promesa.catch(() => { /* el aviso de falla ya lo da el motor */ });
-  return { promesa };
+  // EL TELÉFONO DICE "CONECTADO" AUNQUE EL WIFI NO TENGA INTERNET. Por eso se
+  // espera un rato corto y nada más: pasado eso se sigue trabajando, igual que
+  // sin señal, y la escritura sale sola cuando vuelva la red.
+  let confirmado = false;
+  if (hayRed) {
+    try {
+      confirmado = await Promise.race([
+        promesa.then(() => true),
+        new Promise((r) => { setTimeout(() => r(false), LO_QUE_SE_ESPERA); })
+      ]);
+    } finally { esperando = false; }
+  }
+  esperando = false;
+  return { promesa, confirmado };
 }
+const LO_QUE_SE_ESPERA = 3000;
 
 // ------------------------------------------------------------ lo que frena
 /**
@@ -379,7 +409,10 @@ export async function aprobarAjuste(ajusteId) {
   if (a.estado !== 'pedido') throw new Error(`Esa solicitud ya está ${a.estado}. No se resuelve dos veces.`);
 
   const donde = { ubicacion: a.ubicacion, palletId: a.palletId || SIN_PALLET };
-  const { promesa } = registrarMovimiento({
+  // El stock y la solicitud, juntos: si se cortaba en el medio, el stock ya
+  // había cambiado y la solicitud quedaba pendiente sin poder resolverse.
+  const lote = writeLote(db);
+  registrarMovimiento({
     tipo: 'ajuste',
     sku: a.sku,
     cantidad: a.cantidad,
@@ -390,14 +423,19 @@ export async function aprobarAjuste(ajusteId) {
     // La clave la pone la solicitud: aprobar dos veces con mala red choca
     // contra el primer movimiento y la base lo rechaza.
     clave: `AJ-${ajusteId}`,
-    ref: { ajusteId }
+    ref: { ajusteId },
+    lote
   });
-  await promesa;
-  await updateDoc(ref, {
+  lote.update(ref, {
     estado: 'aprobado',
     resueltoPor: { uid: quienSoy.cache?.uid || null, nombre: quienSoy.cache?.nombre || null },
     resueltoEl: serverTimestamp()
   });
+  await mandarLote(lote, (e) => (
+    /permission|PERMISSION_DENIED|insufficient/i.test(String(e?.message || e))
+      ? new Error('No se pudo aprobar: o ya la resolvió otra persona, o no queda esa cantidad libre en la posición.')
+      : e
+  ), { sku: a.sku });
   return { ajusteId };
 }
 
@@ -552,9 +590,12 @@ export async function revisarQueEntre({ ubicacion, palletId = SIN_PALLET, sku, l
  * `ubicacion` es el documento de la posición, no su nombre. Si no se pasa, no
  * se inventa nada: se contesta por lo que sí se sabe.
  */
-export function sePuedeVender(e, ubicacion = null, { diasMinimos = 0, hoy = new Date() } = {}) {
+export function sePuedeVender(e, ubicacion = null, { diasMinimos = 0, hoy = new Date(), reservaPropia = 0 } = {}) {
   if (!e) return { puede: false, porque: 'No existe esa mercadería.' };
-  if ((e.cantidad || 0) - (e.reservado || 0) <= 0) return { puede: false, porque: 'No queda nada libre: está todo reservado.' };
+  // `reservaPropia` es lo que el pedido que pregunta ya tiene apartado acá: eso
+  // no está ocupado para él, es justamente lo que vino a buscar. Sin esto, un
+  // pedido que reservaba lo último de una posición no lo podía sacar nunca.
+  if ((e.cantidad || 0) - (e.reservado || 0) + reservaPropia <= 0) return { puede: false, porque: 'No queda nada libre: está todo reservado.' };
   if (e.estado && e.estado !== 'disponible') return { puede: false, porque: `Está ${e.estado}.` };
 
   if (e.vencimiento) {

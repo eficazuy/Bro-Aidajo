@@ -118,9 +118,10 @@ export function modeloDeProductos() {
 export function modeloDeUbicaciones() {
   const enc = ['codigo', 'zona', 'pasillo', 'modulo', 'nivel', 'hueco', 'lado', 'tipo', 'pallets_por_posicion', 'secuencia_recorrido', 'peso_max', 'altura_max', 'estado'];
   const ejemplo = [
-    // El nivel 1 es el primer estante; el 0 es el piso, y existe a propósito.
-    { codigo: '03-12-B-02', zona: 'Almacén', pasillo: '03', modulo: '12', nivel: 2, hueco: '02', lado: 'par', tipo: 'rack', pallets_por_posicion: 1, secuencia_recorrido: 120, peso_max: 900, altura_max: 180, estado: 'activa' },
-    { codigo: '03-12-B-00', zona: 'Almacén', pasillo: '03', modulo: '12', nivel: 0, hueco: '00', lado: 'par', tipo: 'piso', pallets_por_posicion: 2, secuencia_recorrido: 118, peso_max: '', altura_max: '', estado: 'activa' },
+    // El nivel se escribe igual que en el nombre: B si el rack va por letras,
+    // 1 o 2 si va por números. El 0 es el piso, y existe a propósito.
+    { codigo: '03-12-B-02', zona: 'Almacén', pasillo: '03', modulo: '12', nivel: 'B', hueco: '02', lado: 'par', tipo: 'rack', pallets_por_posicion: 1, secuencia_recorrido: 120, peso_max: 900, altura_max: 180, estado: 'activa' },
+    { codigo: '03-12-B-00', zona: 'Almacén', pasillo: '03', modulo: '12', nivel: 'B', hueco: '00', lado: 'par', tipo: 'piso', pallets_por_posicion: 2, secuencia_recorrido: 118, peso_max: '', altura_max: '', estado: 'activa' },
     { codigo: 'MUELLE 1', zona: 'Recepción', pasillo: '', modulo: '', nivel: '', hueco: '', lado: '', tipo: 'muelle', pallets_por_posicion: 12, secuencia_recorrido: 10, peso_max: '', altura_max: '', estado: 'activa' }
   ];
   return armarCSV(enc, ejemplo);
@@ -263,14 +264,16 @@ export async function importarUbicaciones(filas) {
     try {
       if (!codigo) throw new Error('la fila no trae el nombre de la posición');
       const tipo = String(f.tipo || '').trim().toLowerCase();
-      const nivel = numeroDe(f.nivel);
+      const nivelTexto = String(f.nivel ?? '').trim().toUpperCase() || null;
+      const nivel = /^\d+$/.test(nivelTexto || '') ? Number(nivelTexto) : null;
       const esAlta = !existentes.has(codigo);
       await guardarUbicacion({
         codigo,
         zona: f.zona,
         pasillo: f.pasillo,
         modulo: f.modulo,
-        nivel: nivel === null ? null : Math.trunc(nivel),
+        nivel,
+        nivelTexto,
         hueco: f.hueco,
         lado: String(f.lado || '').trim() || null,
         tipo: tipo || 'rack',
@@ -345,7 +348,7 @@ export async function exportarUbicaciones() {
     zona: u.zona ?? '',
     pasillo: u.pasillo ?? '',
     modulo: u.modulo ?? '',
-    nivel: u.nivel ?? '',
+    nivel: u.nivelTexto ?? u.nivel ?? '',
     hueco: u.hueco ?? '',
     lado: u.lado ?? '',
     tipo: u.tipo,

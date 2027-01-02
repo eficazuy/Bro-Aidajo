@@ -1198,3 +1198,33 @@ button.tarjeta.cifra[aria-pressed="true"] { border-color: var(--acento); }
 /* Dos campos angostos, uno al lado del otro, adentro de un renglón de lista. */
 .dos-angosto { gap: 10px; max-width: 220px; }
 .dos-angosto .campo { margin: 0; }
+
+/* ------------------------------------------------ correcciones de la 2.18.2 */
+/* Una tarjeta que es botón no hereda el color: el navegador le pone el suyo,
+   negro, y el número desaparecía sobre el fondo oscuro. */
+button.tarjeta { color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
+/* Un campo puede achicarse hasta lo que haya: sin esto, el de al lado se sale. */
+.campo, .dos > *, .tres > * { min-width: 0; }
+.campo input, .campo select { width: 100%; min-width: 0; }
+.campo-con-boton input { width: auto; }
+.al-costado .dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  /* Arriba la marca y la persona; abajo el menú, que se desliza solo. */
+  .costado { flex-wrap: wrap; overflow: visible; gap: 10px; padding: 12px 16px; }
+  .costado .yo { margin-left: auto; }
+  .costado .nav { order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .costado .nav button { flex: 0 0 auto; width: auto; }
+  .lo-de-trabajar { min-width: 0; }
+}
+@media (max-width: 560px) {
+  .titulo-con-acciones .acciones { display: flex; flex-wrap: wrap; gap: 10px; flex-shrink: 1; min-width: 0; max-width: 100%; }
+  .titulo-con-acciones .acciones .boton { min-height: 48px; padding: 0 20px; font-size: 16px; }
+  .pagina { padding-left: 16px; padding-right: 16px; }
+}
+/* El aviso de que algo no quedó guardado: fijo, arriba de todo, hasta cerrarlo. */
+.rechazo {
+  position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 400;
+  display: grid; gap: 12px; padding: 16px 18px; border-radius: 18px;
+  background: var(--superficie-alta); color: var(--tinta); border: 2px solid var(--malo); box-shadow: var(--sombra);
+}
+.rechazo p { margin: 0; font-size: 17px; line-height: 1.4; }

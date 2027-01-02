@@ -98,8 +98,11 @@ service cloud.firestore {
     function laSalidaLaPuedeHacer(empresa) {
       return request.resource.data.tipo != 'despacho'
         || soyAdmin(empresa)
+        // Con un pedido DE VERDAD: que exista y que esté preparado. Antes
+        // alcanzaba con escribir cualquier texto en pedidoId para pasar.
         || (request.resource.data.ref != null && 'pedidoId' in request.resource.data.ref
-            && request.resource.data.ref.pedidoId != null)
+            && request.resource.data.ref.pedidoId is string
+            && elPedido(empresa, request.resource.data.ref.pedidoId).estado == 'preparado')
         || meLoPidieronPorTarea(empresa);
     }
     // --------------------------------------------------------- los pedidos
@@ -418,9 +421,29 @@ service cloud.firestore {
         // mercadería y suelta la reserva en la misma escritura, así que los
         // dos números bajan juntos. Para mover lo comprometido hay que soltar
         // la reserva antes, que es exactamente lo que se quiere obligar.
-        allow write: if soyDelDeposito(empresa)
+        //
+        // SE MIRA CÓMO QUEDA AL FINAL DE LA TANDA. El picking escribe dos veces
+        // la misma existencia: primero baja la cantidad y después suelta la
+        // reserva. Mirando sólo la primera, sacar 10 reservadas de 15 parece
+        // dejar 5 con 10 comprometidas. getAfter() lee el resultado de la tanda
+        // entera, y se consulta únicamente cuando la cuenta directa no cierra,
+        // para no gastar lecturas al mover pallets de muchas líneas.
+        function alFinal() {
+          return getAfter(/databases/$(base)/documents/empresas/$(empresa)/existencias/$(existencia)).data;
+        }
+        function loReservadoQuedaCubierto() {
+          return request.resource.data.get('cantidad', 0) >= request.resource.data.get('reservado', 0)
+            || alFinal().get('cantidad', 0) >= alFinal().get('reservado', 0);
+        }
+        allow create, update: if soyDelDeposito(empresa)
           && sePuedeTocar(empresa, request.resource.data.ubicacion)
-          && request.resource.data.get('cantidad', 0) >= request.resource.data.get('reservado', 0);
+          && loReservadoQuedaCubierto();
+        // Borrar es sólo la limpieza de las que quedaron en cero. Estaba pegado
+        // al `write` de arriba y no se podía cumplir nunca: al borrar no hay
+        // request.resource.
+        allow delete: if soyAdmin(empresa)
+          && resource.data.get('cantidad', 0) == 0
+          && resource.data.get('reservado', 0) == 0;
       }
 
       // Lo que está congelado por un inventario. Lo escribe el admin, y el
@@ -591,7 +614,11 @@ service cloud.firestore {
         // El Bro cuenta y cierra el control; el ingreso al stock lo aprueba el
         // admin, así que sólo el admin puede dejarla en 'ingresada'.
         allow update: if soyAdmin(empresa)
-          || (soyBro(empresa) && request.resource.data.estado != 'ingresada');
+          // Y una que ya entró no la vuelve atrás: reabrirla es ingresarla dos
+          // veces.
+          || (soyBro(empresa)
+              && resource.data.estado != 'ingresada'
+              && request.resource.data.estado != 'ingresada');
 
         match /lineas/{linea} {
           allow read: if soyDelDeposito(empresa);
@@ -603,7 +630,10 @@ service cloud.firestore {
           allow update: if soyAdmin(empresa)
             || (soyDelDeposito(empresa) && soloCambia([
                  'cantidadContada', 'contadaPor', 'contadaEl',
-                 'diferencia', 'observacion', 'recontada', 'cerrada'
+                 'diferencia', 'observacion', 'recontada', 'cerrada',
+                 // Lo que se ve en el muelle: cuánto vino sano, roto o
+                 // rechazado, y el lote que de verdad trae la caja.
+                 'buenas', 'dañadas', 'rechazadas', 'loteReal', 'vencimientoReal'
                ]));
         }
       }

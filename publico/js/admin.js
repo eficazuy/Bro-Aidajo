@@ -142,6 +142,8 @@ const DIBUJOS = {
   equipo: '<circle cx="12" cy="8" r="3.4"/><path d="M5 20c1.2-3.6 4-5 7-5s5.8 1.4 7 5"/>',
   clientes: '<path d="M4 20V7l8-4 8 4v13"/><path d="M9 20v-5h6v5"/><path d="M9 10h.01M15 10h.01"/>',
   pedidos: '<path d="M6 2h12l2 6H4z"/><path d="M5 8v12h14V8"/><path d="M10 12h4"/>',
+  picking: '<path d="M4 4v16M20 4v16M4 10h16M4 17h16"/><path d="M12 12v3"/><path d="M8 4h8v4H8z"/>',
+  ajustes: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
   libro: '<path d="M4 4h7v16H4z"/><path d="M13 4h7v16h-7z"/>'
 };
 
@@ -216,7 +218,7 @@ async function tablero() {
   alFallarUnaEscritura((e, mov) => {
     const d = $('#rechazado');
     if (!d) return;
-    d.textContent = `El servidor rechazó un movimiento de ${mov?.sku || 'un producto'}: ${e?.message || 'no dijo por qué'}. No quedó guardado.`;
+    d.textContent = `El servidor rechazó un movimiento de ${mov?.palletId || mov?.sku || 'un producto'}: ${e?.message || 'no dijo por qué'}. No quedó guardado.`;
     d.hidden = false;
   });
 

@@ -173,7 +173,7 @@ export async function subirAlPallet({ palletId, sku, cantidad, loteId, vencimien
     lote
   });
   resumirEn(lote, palletId, +cantidad, p.version);
-  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId), { palletId });
   return { ...movimiento, avisos };
 }
 
@@ -195,7 +195,7 @@ export async function bajarDelPallet({ palletId, sku, cantidad, loteId, vencimie
     lote
   });
   resumirEn(lote, palletId, -cantidad, p.version);
-  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId), { palletId });
   return movimiento;
 }
 
@@ -213,8 +213,7 @@ export async function bajarDelPallet({ palletId, sku, cantidad, loteId, vencimie
  * que impide que dos celulares sin señal muevan el mismo pallet.
  */
 function resumirEn(lote, palletId, delta, version) {
-  const campos = { tocado: serverTimestamp() };
-  if (Number.isFinite(version)) campos.version = version + 1;
+  const campos = { tocado: serverTimestamp(), version: (version || 0) + 1 };
   lote.set(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), campos, { merge: true });
 }
 
@@ -272,11 +271,13 @@ export async function ubicarPallet({ palletId, ubicacion }) {
   }
   lote.set(doc(db, 'empresas', EMPRESA.id, 'pallets', palletId), {
     ubicacion, tocado: serverTimestamp(),
-    ...(Number.isFinite(p.version) ? { version: p.version + 1 } : {})
+    // Siempre, aunque el pallet sea de antes de que hubiera versiones: si no,
+    // los viejos seguían sin protección para siempre.
+    version: (p.version || 0) + 1
   }, { merge: true });
   ocuparEn(lote, p.ubicacion, -1);
   ocuparEn(lote, ubicacion, +1);
-  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId), { palletId });
   return lineas.length;
 }
 
@@ -310,10 +311,12 @@ export async function desarmarPallet({ palletId, hacia }) {
     desarmadoPor: firma(),
     desarmadoEl: serverTimestamp(),
     tocado: serverTimestamp(),
-    ...(Number.isFinite(p.version) ? { version: p.version + 1 } : {})
+    // Siempre, aunque el pallet sea de antes de que hubiera versiones: si no,
+    // los viejos seguían sin protección para siempre.
+    version: (p.version || 0) + 1
   }, { merge: true });
   ocuparEn(lote, p.ubicacion, -1);
-  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId));
+  await mandarLote(lote, (e) => seAdelantoOtro(e, palletId), { palletId });
   return lineas.length;
 }
 

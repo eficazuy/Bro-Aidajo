@@ -27,7 +27,7 @@ import {
 } from './nube.js';
 import { quienSoy } from './sesion.js';
 import { existencias, registrarMovimiento, llaveDeExistencia, sePuedeVender, mandarLote, SIN_PALLET, SIN_LOTE } from './stock.js';
-import { listarUbicaciones } from './maestros.js';
+import { listarUbicaciones, listarProductos } from './maestros.js';
 import { traerCliente } from './clientes.js';
 
 export const ESTADOS = {
@@ -241,7 +241,7 @@ export async function ponerLinea(pedidoId, { sku, presentacion = null, cantidadP
     tocado: serverTimestamp()
   }, { merge: true });
 
-  if (antes && pedido.estado === 'en preparación') await acomodarLaReserva(pedidoId, sku, cantidad);
+  if (pedido.estado === 'en preparación') await acomodarLaReserva(pedidoId, sku, cantidad);
   await anotarElCambio(pedido, firmado, `cambió la línea de ${sku}`);
 }
 
@@ -265,7 +265,8 @@ async function acomodarLaReserva(pedidoId, sku, cantidadNueva) {
   }).filter((x) => x.viva > 0);
 
   let sobra = vivas.reduce((a, x) => a + x.viva, 0) - reservaQueHaceFalta;
-  if (sobra <= 0) return;
+  if (sobra < 0) return reservarLoQueFalta(pedidoId, sku, -sobra);
+  if (sobra === 0) return;
 
   const lote = writeLote(db);
   const liberado = { ...(l.liberado || {}) };
@@ -278,6 +279,45 @@ async function acomodarLaReserva(pedidoId, sku, cantidadNueva) {
   }
   lote.update(unaLinea(pedidoId, sku), { liberado, tocado: serverTimestamp() });
   await mandarLote(lote);
+}
+
+/** Cuántos días de vida pide la ficha para dejar salir este producto. */
+async function diasParaDespachar(sku) {
+  if (!MODULOS.lotes) return 0;
+  const d = await getDoc(doc(db, 'empresas', EMPRESA.id, 'productos', sku)).catch(() => null);
+  return d?.exists() ? (Number(d.data().diasMinimosDespacho) || 0) : 0;
+}
+
+/**
+ * Si el pedido creció, se aparta la diferencia. Si no, el Bro sale a buscar 12
+ * con 5 guardadas a su nombre, y las otras 7 se las puede llevar cualquiera.
+ * En transacción, igual que al mandar a preparar: lo hace el encargado.
+ */
+async function reservarLoQueFalta(pedidoId, sku, cuanto) {
+  const [ubicaciones, hay, diasMinimos] = await Promise.all([listarUbicaciones(), existencias({ sku }), diasParaDespachar(sku)]);
+  await runTransaction(db, async (t) => {
+    const refLinea = unaLinea(pedidoId, sku);
+    const d = await t.get(refLinea);
+    if (!d.exists()) return;
+    const alDia = [];
+    for (const e of hay) {
+      const ref = doc(db, 'empresas', EMPRESA.id, 'existencias', e.llave);
+      const x = await t.get(ref);
+      if (x.exists()) alDia.push({ ...e, ...x.data(), llave: e.llave, ref });
+    }
+    const { sugerencias, falta } = sugerirDe(alDia, { sku, cantidad: cuanto, ubicaciones, diasMinimos });
+    const todas = (d.data().sugerencias || []).map((s) => ({ ...s }));
+    for (const s of sugerencias) {
+      const k = llaveDeExistencia({ ...s, sku });
+      const e = alDia.find((x) => x.llave === k);
+      if (!e) continue;
+      t.set(e.ref, { reservado: (e.reservado || 0) + s.cantidad }, { merge: true });
+      // Una posición, un renglón: con dos, lo soltado se descontaba dos veces.
+      const ya = todas.find((x) => llaveDeExistencia({ ...x, sku }) === k);
+      if (ya) ya.cantidad += s.cantidad; else todas.push(s);
+    }
+    t.update(refLinea, { sugerencias: todas, faltaDesdeElVamos: falta > 0 ? falta : null, tocado: serverTimestamp() });
+  });
 }
 
 /**
@@ -350,7 +390,6 @@ export async function confirmarPedido(id) {
   const lote = writeLote(db);
   let total = 0;
   if (MODULOS.precios) {
-    const { listarProductos } = await import('./maestros.js');
     const productos = await listarProductos();
     for (const l of lineas) {
       const precio = productos.find((p) => p.sku === l.sku)?.precio ?? null;
@@ -460,7 +499,11 @@ export async function aPreparacion(id, { asignadoA = null, ubicacionDeSalida = n
   }
 
   const lineas = (await lineasDelPedido(id)).filter((l) => l.cantidadPedida > 0);
-  const hay = await existencias();
+  // Sólo lo de este pedido: antes se leía el depósito entero, posición por
+  // posición, y con miles de huecos eso no termina.
+  const skus = [...new Set(lineas.map((l) => l.sku))];
+  const hay = (await Promise.all(skus.map((sku) => existencias({ sku })))).flat();
+  const dias = new Map(await Promise.all(skus.map(async (sku) => [sku, await diasParaDespachar(sku)])));
 
   // DOS ENCARGADOS A LA VEZ NO PUEDEN RESERVAR LO MISMO.
   //
@@ -473,6 +516,9 @@ export async function aPreparacion(id, { asignadoA = null, ubicacionDeSalida = n
   const conRecorrido = [];
   await runTransaction(db, async (t) => {
     conRecorrido.length = 0;
+    // Y que nadie lo haya mandado a preparar en el medio: serían dos reservas.
+    const fresco = await t.get(cual(id));
+    if (!fresco.exists() || fresco.data().estado !== 'confirmado') throw new Error('Este pedido ya lo mandaron a preparar.');
     // Lo que de verdad hay AHORA, releído adentro de la transacción.
     const alDia = [];
     for (const e of hay) {
@@ -483,7 +529,7 @@ export async function aPreparacion(id, { asignadoA = null, ubicacionDeSalida = n
     }
 
     for (const l of lineas) {
-      const { sugerencias, falta } = sugerirDe(alDia, { sku: l.sku, cantidad: l.cantidadPedida, ubicaciones });
+      const { sugerencias, falta } = sugerirDe(alDia, { sku: l.sku, cantidad: l.cantidadPedida, ubicaciones, diasMinimos: dias.get(l.sku) || 0 });
       for (const s of sugerencias) {
         const k = llaveDeExistencia({ ...s, sku: l.sku });
         const e = alDia.find((x) => x.llave === k);
@@ -548,10 +594,23 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
   if (!e.exists()) throw new Error(`En ${ubicacion} no hay nada de ${sku} con ese lote. Fijate la etiqueta.`);
   const u = await getDoc(doc(db, 'empresas', EMPRESA.id, 'ubicaciones', ubicacion));
   const existencia = e.data();
-  const { puede, porque } = sePuedeVender(existencia, u.exists() ? { codigo: ubicacion, ...u.data() } : null);
+  const linea = await getDoc(unaLinea(pedidoId, sku));
+  const antes = linea.exists() ? linea.data() : {};
+  const leFalta = (antes.cantidadPedida || 0) - (antes.cantidadPreparada || 0);
+  if (linea.exists() && n > leFalta) throw new Error(`Al pedido le faltan ${leFalta} de ${sku} y estás sacando ${n}.`);
+  // Lo que ESTE pedido tiene apartado acá no está ocupado para él.
+  const propia = (antes.sugerencias || [])
+    .filter((s) => llaveDeExistencia({ ...s, sku }) === llave)
+    .reduce((a, s) => a + s.cantidad, 0) - ((antes.liberado || {})[llave] || 0);
+  const { puede, porque } = sePuedeVender(existencia, u.exists() ? { codigo: ubicacion, ...u.data() } : null,
+    { diasMinimos: await diasParaDespachar(sku), reservaPropia: Math.max(0, propia) });
   if (!puede) throw new Error(`${porque} De ahí no se prepara un pedido, aunque alcance.`);
   if ((existencia.cantidad || 0) < n) {
     throw new Error(`En ${ubicacion} hay ${existencia.cantidad || 0} y estás sacando ${n}. Anotá lo que de verdad sacaste.`);
+  }
+  const libre = (existencia.cantidad || 0) - (existencia.reservado || 0) + Math.max(0, propia);
+  if (libre < n) {
+    throw new Error(`En ${ubicacion} hay ${existencia.cantidad}, pero para este pedido quedan ${libre}: el resto está comprometido para otro.`);
   }
 
   // DE DÓNDE SE SUELTA LA RESERVA. Lo que el Bro saca no siempre estaba
@@ -563,8 +622,6 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
   // Sin esto, soltar a ciegas la cantidad que sacó deja la reserva EN
   // NEGATIVO, y una reserva negativa infla el disponible: el vendedor termina
   // prometiendo mercadería que no está. Lo encontró el banco de pruebas.
-  const linea = await getDoc(unaLinea(pedidoId, sku));
-  const antes = linea.exists() ? linea.data() : {};
   const yaLiberado = { ...(antes.liberado || {}) };
   const deAca = llaveDeExistencia({ ubicacion, palletId, sku, loteId });
   const enOrden = [
@@ -584,7 +641,12 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
     porSoltar -= cuanto;
   }
 
+  // EL STOCK Y EL PEDIDO, EN UN SOLO ACTO. Separados, la base podía rechazar el
+  // movimiento y la línea quedaba igual como preparada: el papel decía que
+  // estaba en el muelle y la mercadería seguía en el rack.
+  const lote = writeLote(db);
   const { clave } = registrarMovimiento({
+    lote,
     tipo: 'picking',
     sku,
     cantidad: n,
@@ -598,7 +660,7 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
     liberaReserva: suelta
   });
 
-  await updateDoc(unaLinea(pedidoId, sku), {
+  lote.update(unaLinea(pedidoId, sku), {
     liberado: yaLiberado,
     // Se anota lo que sacó, no lo que se le sugirió. Si el lote no es el
     // sugerido se acepta y queda anotado, en vez de discutirle a alguien que
@@ -612,6 +674,11 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
     cantidadPreparada: increment(n),
     tocado: serverTimestamp()
   });
+  await mandarLote(lote, (err) => (
+    /permission|PERMISSION_DENIED|insufficient/i.test(String(err?.message || err))
+      ? new Error(`No se pudo sacar ${sku} de ${ubicacion}: alguien tocó esa posición antes, o está contándose. Mirala de nuevo.`)
+      : err
+  ), { sku });
   return clave;
 }
 
@@ -762,14 +829,15 @@ export async function cancelarPedido(id, { motivo = null } = {}) {
  */
 export async function disponiblePorProducto() {
   const hay = await existencias();
-  const ubicaciones = await listarUbicaciones();
+  const [ubicaciones, productos] = await Promise.all([listarUbicaciones(), listarProductos()]);
+  const dias = new Map(productos.map((p) => [p.sku, MODULOS.lotes ? (Number(p.diasMinimosDespacho) || 0) : 0]));
   const dondeEsta = (u) => ubicaciones.find((x) => x.codigo === u) || null;
   const mapa = new Map();
   for (const e of hay) {
     // Lo que el vendedor ve prometible tiene que ser lo mismo que el depósito
     // puede sacar. Si acá entraba cuarentena o un lote vencido, el vendedor
     // prometía mercadería que después no salía.
-    if (!sePuedeVender(e, dondeEsta(e.ubicacion)).puede) continue;
+    if (!sePuedeVender(e, dondeEsta(e.ubicacion), { diasMinimos: dias.get(e.sku) || 0 }).puede) continue;
     const libre = (e.cantidad || 0) - (e.reservado || 0);
     mapa.set(e.sku, (mapa.get(e.sku) || 0) + Math.max(0, libre));
   }
