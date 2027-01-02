@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
-// suben por FTP los archivos cambiados. Nada más.
-const VERSION = '2.18.2';
+// manda el cambio a `main`: si las pruebas pasan, se publica solo.
+const VERSION = '2.18.3';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 
@@ -61,7 +61,9 @@ const LO_BASICO = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(LO_BASICO)));
+  // 'reload' porque el hosting deja que el navegador guarde los .js una semana:
+  // sin esto, la versión nueva se armaba con los archivos de la anterior.
+  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(LO_BASICO.map((u) => new Request(u, { cache: 'reload' })))));
 });
 
 self.addEventListener('activate', (e) => {
@@ -84,9 +86,11 @@ self.addEventListener('fetch', (e) => {
   if (url.pathname.endsWith('/recreo.php')) return;
 
   // Primero la red y, si no hay, lo guardado. Al revés, una versión nueva
-  // tardaría un día en aparecer.
+  // tardaría un día en aparecer. Y "la red" es la red: 'no-cache' le pregunta al
+  // servidor si el archivo cambió en vez de confiar en la copia del navegador.
+  const pedido = e.request.mode === 'navigate' ? e.request : new Request(e.request, { cache: 'no-cache' });
   e.respondWith(
-    fetch(e.request)
+    fetch(pedido)
       .then((r) => {
         const copia = r.clone();
         caches.open(CACHE).then((c) => c.put(e.request, copia)).catch(() => {});
