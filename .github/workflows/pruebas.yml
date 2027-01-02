@@ -1,0 +1,36 @@
+# Corre el banco entero contra el emulador de Firebase, con las reglas de
+# verdad. Se dispara en cada rama y en cada pedido de cambio.
+name: Pruebas
+on:
+  push:
+    branches-ignore: [publicado]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y ffmpeg
+      - name: El banco de pruebas
+        run: |
+          cat > /tmp/todas.sh <<'FIN'
+          cd "$GITHUB_WORKSPACE"
+          mal=0
+          for p in $(ls pruebas/probar-*.js); do
+            echo "::group::$p"
+            if timeout 600 node "$p"; then r=BIEN; else r=MAL; mal=1; fi
+            echo "::endgroup::"
+            echo "RESULTADO $r $p"
+          done
+          exit $mal
+          FIN
+          cd firebase && ../node_modules/.bin/firebase emulators:exec --project de-prueba --only firestore,auth "bash /tmp/todas.sh"
