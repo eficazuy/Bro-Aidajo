@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bro° admin — cómo se arma</title>
+<style>
+@font-face{font-family:'Outfit';src:url('../../publico/fonts/outfit.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Manrope';src:url('../../publico/fonts/manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
+
+:root{
+  --fondo:#12100D; --superficie:#1B1814;
+  --borde:rgba(255,238,220,.10); --borde-fuerte:rgba(255,238,220,.20);
+  --tinta:#FBF4EA; --tinta-suave:#CFC4B6; --tinta-tenue:#A2978A;
+  --acento:#E8671C; --acento-lee:#FF9A52; --sobre-acento:#190B02;
+  --bien:#5FC08E; --malo:#E8705A;
+  --paisaje:url('../../publico/img/temas/conteo.webp');
+  --velo:18,16,13; --velo-1:.80; --velo-2:.94;
+  --panel:rgba(27,24,20,.70); --panel-alto:rgba(34,30,25,.90);
+  --costado:rgba(9,8,6,.86); --raya:rgba(255,238,220,.06);
+  /* UNA SOLA CURVA PARA TODO. Arranca rápido y frena suave, como algo que
+     tiene peso: un pallet que se apoya, no un globo que flota. */
+  --curva:cubic-bezier(.22,1,.36,1);
+}
+[data-modo='claro']{
+  --fondo:#F6F3EE; --superficie:#FFFFFF;
+  --borde:rgba(25,11,2,.12); --borde-fuerte:rgba(25,11,2,.24);
+  --tinta:#1C1712; --tinta-suave:#554C42; --tinta-tenue:#756A5E;
+  --acento:#E8671C; --acento-lee:#A8430A; --sobre-acento:#190B02;
+  --bien:#1E7B4E; --malo:#B03A28;
+  --velo:246,243,238; --velo-1:.78; --velo-2:.93;
+  --panel:rgba(255,255,255,.80); --panel-alto:rgba(255,255,255,.96);
+  --costado:rgba(240,236,229,.92); --raya:rgba(25,11,2,.05);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--fondo)}
+body{margin:0;color:var(--tinta);font-family:'Manrope',system-ui,sans-serif;
+  font-size:14px;line-height:1.45;height:100vh;overflow:hidden}
+body::before{content:'';position:fixed;inset:0;z-index:-2;
+  background:var(--paisaje) center/cover no-repeat;
+  /* LA FOTO SE ACERCA UN PELÍN AL ENTRAR. Doce segundos, imperceptible:
+     no se mira, se siente que la pantalla está viva y no congelada. */
+  animation:respirar 26s var(--curva) both}
+@keyframes respirar{from{transform:scale(1.07)}to{transform:scale(1)}}
+body::after{content:'';position:fixed;inset:0;z-index:-1;
+  background:linear-gradient(160deg,rgba(var(--velo),var(--velo-1)) 0%,
+    rgba(var(--velo),var(--velo-2)) 52%,rgba(var(--velo),.99) 100%)}
+
+.pantalla{display:grid;grid-template-columns:210px 1fr;height:100vh}
+
+/* ============================================ el costado */
+.costado{background:var(--costado);backdrop-filter:blur(14px);
+  border-right:1px solid var(--borde);padding:15px 9px;display:flex;
+  flex-direction:column;gap:1px;position:relative}
+.logo{font-family:'Outfit';font-weight:800;font-size:23px;letter-spacing:-.025em;
+  padding:3px 11px 0;line-height:1;color:var(--tinta)}
+.logo i{color:var(--acento);font-style:normal}
+.logo-pie{font-weight:700;font-size:9px;letter-spacing:.2em;color:var(--tinta-tenue);
+  text-transform:uppercase;padding:0 11px;margin-top:3px;display:block}
+.grupo{font-size:9px;letter-spacing:.17em;text-transform:uppercase;color:var(--tinta-tenue);
+  padding:17px 11px 6px;font-weight:800}
+.tecla{display:flex;align-items:center;gap:10px;padding:6px 11px;border-radius:8px;
+  color:var(--tinta-suave);cursor:pointer;font-size:13.5px;font-weight:600;
+  position:relative;z-index:1;transition:color .2s var(--curva)}
+.tecla:hover{color:var(--tinta)}
+.tecla svg{width:15px;height:15px;flex:none;opacity:.8;transition:opacity .2s,color .2s}
+.tecla.activa{color:var(--tinta);font-weight:800}
+.tecla.activa svg{opacity:1;color:var(--acento)}
+
+/* LA MARCA QUE VIAJA. No hay un recuadro por tecla que se prende y se apaga:
+   hay UNO SOLO que se desliza de una a otra. El ojo lo sigue y entiende que
+   se movió de lugar, en vez de tener que buscar dónde quedó parado. */
+.corredera{position:absolute;left:9px;right:9px;border-radius:8px;
+  background:var(--panel-alto);z-index:0;
+  transition:transform .34s var(--curva),height .34s var(--curva)}
+.corredera::before{content:'';position:absolute;left:-9px;top:6px;bottom:6px;width:3px;
+  border-radius:0 3px 3px 0;background:var(--acento)}
+
+.yo{margin-top:auto;display:flex;align-items:center;gap:9px;padding:9px 11px 2px;
+  border-top:1px solid var(--borde);font-size:13px;font-weight:600;z-index:1}
+.globo{width:26px;height:26px;border-radius:50%;background:var(--acento);
+  color:var(--sobre-acento);display:grid;place-items:center;font-weight:800;
+  font-size:12px;font-family:'Outfit'}
+.salir{margin-left:auto;font-size:11px;color:var(--tinta-tenue);font-weight:600}
+
+/* ============================================ cabecera */
+.cuerpo{min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.cabecera{display:flex;align-items:center;gap:16px;padding:14px 24px;
+  border-bottom:1px solid var(--borde);
+  background:linear-gradient(180deg,rgba(var(--velo),.96),rgba(var(--velo),.84));
+  backdrop-filter:blur(10px);flex:none}
+h1{font-family:'Outfit';font-size:22px;font-weight:800;margin:0;letter-spacing:-.02em}
+.cifras{display:flex;gap:22px;margin-left:4px;padding-left:20px;border-left:1px solid var(--borde)}
+.cifra b{font-family:'Outfit';font-size:21px;font-weight:800;display:block;line-height:1;
+  letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cifra span{font-size:9.5px;color:var(--tinta-tenue);text-transform:uppercase;
+  letter-spacing:.11em;font-weight:800;display:block;margin-top:3px}
+.cifra.ojo b{color:var(--acento-lee)}
+.derecha{margin-left:auto;display:flex;gap:8px;align-items:center}
+.buscar{display:flex;align-items:center;gap:8px;background:var(--panel);
+  border:1px solid var(--borde);border-radius:9px;padding:0 11px;height:33px;width:236px;
+  transition:border-color .2s,width .3s var(--curva)}
+.buscar:focus-within{border-color:var(--acento);width:280px}
+.buscar input{background:none;border:0;color:var(--tinta);font:inherit;font-size:13px;
+  width:100%;outline:none}
+.buscar svg{width:14px;height:14px;color:var(--tinta-tenue);flex:none}
+.boton{height:33px;padding:0 14px;border-radius:9px;border:1px solid var(--borde-fuerte);
+  background:var(--panel);color:var(--tinta);font:inherit;font-size:13px;font-weight:700;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  transition:transform .14s var(--curva),background .16s,border-color .16s}
+.boton:hover{background:var(--panel-alto);border-color:var(--tinta-tenue)}
+.boton:active{transform:scale(.97)}
+.boton.llena{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento)}
+.boton.chico{height:27px;padding:0 10px;font-size:12px;border-radius:7px}
+
+/* ============================================ la lista */
+.zona{padding:14px 24px 30px;overflow:auto;flex:1}
+.lista{border:1px solid var(--borde);border-radius:13px;overflow:hidden;
+  background:var(--panel);backdrop-filter:blur(13px)}
+.encabezado,.fila{display:grid;grid-template-columns:5px 158px 1fr 124px 62px 1.5fr 92px;
+  align-items:center}
+.encabezado{padding:9px 0;border-bottom:1px solid var(--borde);font-size:9.5px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--tinta-tenue);
+  font-weight:800;background:var(--raya)}
+.encabezado>*{padding:0 11px}
+.fila{height:40px;border-bottom:1px solid var(--raya);cursor:pointer;overflow:hidden}
+.fila:last-child{border-bottom:0}
+.fila>*{padding:0 11px}
+/* El renglón se corre apenas al pasar por encima, y la raya de zona se
+   engorda: el cursor empuja, no sólo ilumina. */
+.fila:hover{background:var(--panel-alto)}
+.fila .adentro{display:contents}
+.fila:hover .chapa{transform:translateX(3px)}
+.chapa{font-family:'Outfit';font-weight:800;font-size:14.5px;letter-spacing:.035em;
+  transition:transform .22s var(--curva)}
+.fila:hover .raya-zona{width:100%;filter:brightness(1.25)}
+.fila:hover .alpasar{opacity:1;transform:none}
+
+.raya-zona{padding:0!important;height:100%;width:100%;
+  transition:filter .22s var(--curva);transform-origin:top;
+  /* LA RAYA SE PINTA DE ARRIBA PARA ABAJO, como cuando se marca el piso. */
+  animation:pintar .42s var(--curva) both;animation-delay:calc(var(--i) * 26ms)}
+@keyframes pintar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.z-picking{background:var(--acento)}
+.z-almacen{background:rgba(160,150,138,.5)}
+.z-camara{background:#49A6C8}
+.z-cuarentena{background:repeating-linear-gradient(45deg,var(--malo) 0 4px,transparent 4px 8px)}
+.z-muelle{background:#C8A93E}
+
+/* EL RENGLÓN ENTRA DETRÁS DE SU RAYA, corrido y levantándose. El escalón de
+   26 ms entre uno y otro es lo que hace que la lista "caiga" en vez de
+   aparecer de golpe: se lee el orden en el que se apila. */
+.fila .cel{animation:entrar .46s var(--curva) both;
+  animation-delay:calc(var(--i) * 26ms + 60ms)}
+@keyframes entrar{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+
+/* LOS LUGARES DEL ESTANTE SE LLENAN DE A UNO, de izquierda a derecha, con un
+   golpecito al final. Es la única animación que cuenta algo: se ve cargarse
+   el estante. */
+.lugares{display:flex;gap:3px;align-items:center}
+.lugar{width:15px;height:15px;border-radius:3.5px;border:1.5px solid var(--borde-fuerte)}
+.lugar.ll{background:var(--acento);border-color:var(--acento);
+  animation:apilar .34s var(--curva) both;
+  animation-delay:calc(var(--i) * 26ms + 170ms + var(--j) * 55ms)}
+@keyframes apilar{
+  0%{transform:scale(.2) translateY(-7px);opacity:0}
+  62%{transform:scale(1.14) translateY(0);opacity:1}
+  100%{transform:scale(1)}}
+.lugares em{font-style:normal;font-size:11.5px;color:var(--tinta-tenue);font-weight:700;
+  margin-left:4px;font-variant-numeric:tabular-nums}
+
+.tenue{color:var(--tinta-tenue)}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:13px}
+.que-tiene{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alpasar{opacity:0;display:flex;gap:5px;justify-content:flex-end;transform:translateX(6px);
+  transition:opacity .18s var(--curva),transform .18s var(--curva)}
+.pastilla{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;
+  padding:2px 8px;border-radius:20px;background:rgba(232,103,28,.16);color:var(--acento-lee)}
+.pastilla.ok{background:rgba(95,192,142,.16);color:var(--bien)}
+[data-modo='claro'] .pastilla.ok{background:rgba(30,123,78,.13)}
+/* EL PUNTO QUE RESPIRA: sólo donde hay algo esperando a alguien. Si latiera
+   en todos lados no diría nada. */
+.punto{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none;
+  animation:latir 2.4s ease-in-out infinite}
+@keyframes latir{0%,100%{opacity:1;box-shadow:0 0 0 0 currentColor}
+  50%{opacity:.55;box-shadow:0 0 0 3px transparent}}
+.pastilla.ok .punto{animation:none}
+
+/* la fila que el buscador deja afuera se pliega, no desaparece de golpe */
+.fila{transition:height .26s var(--curva),opacity .18s}
+.fila.fuera{height:0;opacity:0;border-bottom-width:0}
+
+/* ============================================ la ficha */
+.ficha{padding:14px 24px 30px;max-width:1060px;overflow:auto;flex:1}
+.tarjeta{border:1px solid var(--borde);border-radius:13px;background:var(--panel);
+  backdrop-filter:blur(13px);padding:16px 18px;margin-bottom:12px;
+  animation:subir .5s var(--curva) both;animation-delay:calc(var(--i) * 70ms)}
+@keyframes subir{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.solapas{display:flex;gap:3px;margin-bottom:14px;position:relative}
+.solapa{padding:6px 13px;font-size:13px;font-weight:700;color:var(--tinta-tenue);
+  cursor:pointer;border-radius:8px;position:relative;z-index:1;transition:color .2s}
+.solapa.activa{color:var(--tinta)}
+.subrayado{position:absolute;bottom:0;height:2px;background:var(--acento);
+  border-radius:2px;transition:transform .3s var(--curva),width .3s var(--curva)}
+legend{font-family:'Outfit';font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--tinta-tenue);font-weight:800;margin:0 0 11px;display:flex;
+  align-items:center;gap:8px;width:100%}
+legend::after{content:'';flex:1;height:1px;background:var(--borde)}
+fieldset{border:0;padding:0;margin:0}
+.rejilla{display:grid;gap:12px 14px;align-items:end;grid-template-columns:repeat(4,1fr)}
+label span{display:block;font-size:11px;color:var(--tinta-suave);margin-bottom:4px;font-weight:700}
+input,select{width:100%;height:33px;padding:0 10px;border-radius:8px;font:inherit;
+  font-size:13.5px;background:var(--superficie);border:1px solid var(--borde);
+  color:var(--tinta);outline:none;transition:border-color .18s,box-shadow .18s}
+input:focus,select:focus{border-color:var(--acento);box-shadow:0 0 0 3px rgba(232,103,28,.16)}
+input:disabled{background:var(--raya);color:var(--tinta-tenue)}
+.ancho2{grid-column:span 2}
+.tilde{display:flex;align-items:center;gap:8px;font-size:13.5px;height:33px;font-weight:600}
+.tilde input{width:16px;height:16px;accent-color:var(--acento);flex:none}
+
+.llave{position:fixed;right:18px;bottom:18px;z-index:20;display:flex;
+  border:1px solid var(--borde-fuerte);border-radius:10px;overflow:hidden;
+  background:var(--panel-alto);backdrop-filter:blur(10px);box-shadow:0 8px 28px rgba(0,0,0,.3)}
+.llave button{border:0;background:none;color:var(--tinta-suave);font:inherit;
+  font-size:12.5px;font-weight:800;padding:8px 15px;cursor:pointer;transition:color .2s}
+.llave button.si{background:var(--acento);color:var(--sobre-acento)}
+
+/* EL CAMBIO DE TEMA NO ES UN PARPADEO: el modo nuevo se abre en círculo
+   desde el botón, como una luz que se prende. */
+::view-transition-old(root){animation:none}
+::view-transition-new(root){animation:abrir .62s var(--curva) both}
+@keyframes abrir{from{clip-path:circle(0% at var(--cx) var(--cy))}
+  to{clip-path:circle(150% at var(--cx) var(--cy))}}
+
+/* SI LA PERSONA PIDIÓ MENOS MOVIMIENTO, no hay movimiento. No es un detalle
+   de cortesía: a algunos el barrido les marea de verdad. */
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important}}
+</style></head><body>
+
+<div class="llave"><button id="b-osc" class="si">Oscuro</button><button id="b-cla">Claro</button></div>
+
+<div class="pantalla">
+  <aside class="costado">
+    <div class="logo">Bro<i>°</i></div><span class="logo-pie">Sofisticado</span>
+    <div class="corredera" id="corredera"></div>
+    <div class="grupo">La mercadería</div>
+    <div class="tecla" data-ir="productos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v8l-9 5-9-5V8l9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Productos</div>
+    <div class="tecla activa" data-ir="posiciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/></svg>Posiciones</div>
+    <div class="tecla" data-ir="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 11h20"/></svg>Lo que hay</div>
+    <div class="tecla" data-ir="pallets"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="5"/><rect x="2" y="14" width="20" height="5"/></svg>Pallets</div>
+    <div class="tecla" data-ir="cargas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 7h12v9H1z"/><path d="M13 10h4l3 3v3h-7z"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Cargas</div>
+    <div class="tecla" data-ir="picking"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"/></svg>Huecos de picking</div>
+    <div class="grupo">El trabajo</div>
+    <div class="tecla" data-ir="tareas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg>Tareas</div>
+    <div class="tecla" data-ir="inventarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Inventarios</div>
+    <div class="tecla" data-ir="equipo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Equipo</div>
+    <div class="grupo">Lo que sale</div>
+    <div class="tecla" data-ir="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>Pedidos</div>
+    <div class="tecla" data-ir="libro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg>El libro</div>
+    <div class="yo"><div class="globo">M</div>Martín<span class="salir">Salir</span></div>
+  </aside>
+  <main class="cuerpo" id="cuerpo"></main>
+</div>
+
+<script>
+// ===================================================== los datos de mentira
+const POSICIONES = [
+  ['010101','Picking','picking',3,1,'101','Arroz 1 kg · 240 UN',''],
+  ['010102','Picking','picking',3,3,'102','Cerveza 473 cc · 1.440 UN',''],
+  ['010103','Picking','picking',3,0,'103','—','t'],
+  ['020101','Almacén','almacen',2,2,'201','Yerba 1 kg · 48 bultos',''],
+  ['020102','Almacén','almacen',2,1,'202','Agua 2 L · 300 UN',''],
+  ['CÁMARA-01','Cámara','camara',4,1,'310','Fiambre · 80 kg',''],
+  ['CUARENTENA','Cuarentena','cuarentena',5,1,'—','<span class="pastilla"><i class="punto"></i>2 lotes en revisión</span>','h'],
+  ['MUELLE 1','Muelle','muelle',5,3,'—','Pedido 4 preparado',''],
+  ['030101','Almacén','almacen',2,0,'301','—','t'],
+  ['030102','Almacén','almacen',2,2,'302','Fideos 500 g · 600 UN',''],
+  ['030103','Almacén','almacen',2,1,'303','Aceite 900 cc · 180 UN',''],
+  ['030104','Almacén','almacen',2,0,'304','—','t']
+];
+const PRODUCTOS = [
+  ['ARR-1K','Arroz 1 kg','Nativa','PICK-03',1420,'ok'],
+  ['CER-473','Cerveza rubia 473 cc','Nativa','PICK-01',3840,'ok'],
+  ['AGU-2L','Agua sin gas 2 L','Fuente','PICK-05',620,'bajo'],
+  ['YER-1K','Yerba 1 kg','Del Monte','PICK-02',48,'bajo'],
+  ['FID-500','Fideos 500 g','Nativa','—',600,'ok'],
+  ['ACE-900','Aceite 900 cc','Sur','PICK-08',180,'ok'],
+  ['FIA-KG','Fiambre feteado','Cerro','—',80,'ok'],
+  ['AZU-1K','Azúcar 1 kg','Nativa','PICK-04',940,'ok']
+];
+
+const lugares = (total, llenos) => {
+  let h = '<span class="lugares">';
+  for (let k = 0; k < total; k++)
+    h += `<i class="lugar ${k < llenos ? 'll' : ''}" style="--j:${k}"></i>`;
+  h += `<em>${llenos ? llenos + '/' + total : 'vacía'}</em></span>`;
+  return h;
+};
+
+const PANTALLAS = {
+  posiciones: () => `
+    <header class="cabecera">
+      <h1>Posiciones</h1>
+      <div class="cifras">
+        <div class="cifra"><b data-hasta="148">0</b><span>Posiciones</span></div>
+        <div class="cifra"><b data-hasta="37">0</b><span>Con lugar</span></div>
+        <div class="cifra ojo"><b data-hasta="2">0</b><span>Bloqueadas</span></div>
+      </div>
+      <div class="derecha">
+        <div class="buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="filtro" placeholder="Probá escribir 'picking'"></div>
+        <button class="boton">Planilla</button><button class="boton llena">+ Crear rack</button>
+      </div>
+    </header>
+    <div class="zona"><div class="lista">
+      <div class="encabezado"><span></span><span>Posición</span><span>Zona</span>
+        <span>Lugares</span><span class="num">Orden</span><span>Qué tiene</span><span></span></div>
+      ${POSICIONES.map(([cod, zona, z, tot, lle, ord, tiene], i) => `
+        <div class="fila" data-busca="${(cod + ' ' + zona).toLowerCase()}" style="--i:${i}">
+          <i class="raya-zona z-${z}" style="--i:${i}"></i>
+          <span class="cel chapa" style="--i:${i}">${cod}</span>
+          <span class="cel" style="--i:${i}">${zona}</span>
+          <span class="cel" style="--i:${i}">${lugares(tot, lle)}</span>
+          <span class="cel num tenue" style="--i:${i}">${ord}</span>
+          <span class="cel que-tiene ${tiene === '—' ? 'tenue' : ''}" style="--i:${i}">${tiene}</span>
+          <span class="cel alpasar" style="--i:${i}"><button class="boton chico">Editar</button></span>
+        </div>`).join('')}
+    </div></div>`,
+
+  productos: () => `
+    <header class="cabecera">
+      <h1>Productos</h1>
+      <div class="cifras">
+        <div class="cifra"><b data-hasta="214">0</b><span>Productos</span></div>
+        <div class="cifra"><b data-hasta="46">0</b><span>Con hueco</span></div>
+        <div class="cifra ojo"><b data-hasta="7">0</b><span>Bajo mínimo</span></div>
+      </div>
+      <div class="derecha">
+        <div class="buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="filtro" placeholder="Buscar producto o SKU"></div>
+        <button class="boton">Planilla</button><button class="boton llena">+ Nuevo</button>
+      </div>
+    </header>
+    <div class="zona"><div class="lista">
+      <div class="encabezado"><span></span><span>SKU</span><span>Descripción</span>
+        <span>Hueco</span><span class="num">Stock</span><span>Marca</span><span></span></div>
+      ${PRODUCTOS.map(([sku, desc, marca, hueco, stock, est], i) => `
+        <div class="fila" data-busca="${(sku + ' ' + desc + ' ' + marca).toLowerCase()}" style="--i:${i}">
+          <i class="raya-zona ${est === 'bajo' ? 'z-cuarentena' : 'z-almacen'}" style="--i:${i}"></i>
+          <span class="cel chapa" style="--i:${i}">${sku}</span>
+          <span class="cel" style="--i:${i}">${desc}</span>
+          <span class="cel ${hueco === '—' ? 'tenue' : ''}" style="--i:${i}">${hueco}</span>
+          <span class="cel num" style="--i:${i}">${stock.toLocaleString('es-UY')}</span>
+          <span class="cel tenue" style="--i:${i}">${marca}</span>
+          <span class="cel alpasar" style="--i:${i}">
+            ${est === 'bajo' ? '<span class="pastilla"><i class="punto"></i>Bajo</span>' : ''}
+            <button class="boton chico">Abrir</button></span>
+        </div>`).join('')}
+    </div></div>`
+};
+
+const porDefecto = (nombre) => () => `
+  <header class="cabecera"><h1>${nombre}</h1>
+    <div class="derecha"><button class="boton llena">+ Nuevo</button></div></header>
+  <div class="ficha"><div class="tarjeta" style="--i:0"><fieldset>
+    <legend>En la maqueta</legend>
+    <p style="margin:0;color:var(--tinta-suave)">Esta pantalla existe en la plataforma;
+    acá está sólo para que veas cómo viaja la marca del costado y cómo se arma lo de adentro.</p>
+  </fieldset></div></div>`;
+
+for (const id of ['stock','pallets','cargas','picking','tareas','inventarios','equipo','pedidos','libro'])
+  PANTALLAS[id] = porDefecto({stock:'Lo que hay',pallets:'Pallets',cargas:'Cargas',
+    picking:'Huecos de picking',tareas:'Tareas',inventarios:'Inventarios',
+    equipo:'Equipo',pedidos:'Pedidos',libro:'El libro'}[id]);
+
+// ===================================================== el movimiento
+const cuerpo = document.getElementById('cuerpo');
+const corredera = document.getElementById('corredera');
+
+/** Los números no aparecen: suben hasta el suyo. Medio segundo, y frena. */
+function contar(el) {
+  const hasta = +el.dataset.hasta, arranque = performance.now(), dura = 620;
+  const paso = (t) => {
+    const x = Math.min(1, (t - arranque) / dura);
+    el.textContent = Math.round(hasta * (1 - Math.pow(1 - x, 3))).toLocaleString('es-UY');
+    if (x < 1) requestAnimationFrame(paso);
+  };
+  requestAnimationFrame(paso);
+}
+
+function moverCorredera(tecla) {
+  corredera.style.height = tecla.offsetHeight + 'px';
+  corredera.style.transform = `translateY(${tecla.offsetTop}px)`;
+}
+
+function pintar(id) {
+  cuerpo.innerHTML = (PANTALLAS[id] || porDefecto(id))();
+  cuerpo.querySelectorAll('[data-hasta]').forEach(contar);
+  const filtro = cuerpo.querySelector('#filtro');
+  if (filtro) filtro.oninput = () => {
+    const q = filtro.value.trim().toLowerCase();
+    cuerpo.querySelectorAll('.fila').forEach((f) => {
+      f.classList.toggle('fuera', !!q && !f.dataset.busca.includes(q));
+    });
+  };
+}
+
+document.querySelectorAll('.tecla').forEach((t) => {
+  t.onclick = () => {
+    document.querySelector('.tecla.activa')?.classList.remove('activa');
+    t.classList.add('activa');
+    moverCorredera(t);
+    pintar(t.dataset.ir);
+  };
+});
+
+// el tema, abriéndose en círculo desde el botón que se tocó
+const raiz = document.documentElement;
+const cla = document.getElementById('b-cla'), osc = document.getElementById('b-osc');
+function tema(modo, ev) {
+  const cambio = () => {
+    if (modo === 'claro') raiz.dataset.modo = 'claro'; else raiz.removeAttribute('data-modo');
+    cla.classList.toggle('si', modo === 'claro');
+    osc.classList.toggle('si', modo !== 'claro');
+  };
+  raiz.style.setProperty('--cx', (ev?.clientX ?? innerWidth) + 'px');
+  raiz.style.setProperty('--cy', (ev?.clientY ?? innerHeight) + 'px');
+  if (document.startViewTransition) document.startViewTransition(cambio);
+  else cambio();
+}
+cla.onclick = (e) => tema('claro', e);
+osc.onclick = (e) => tema('oscuro', e);
+
+moverCorredera(document.querySelector('.tecla.activa'));
+pintar('posiciones');
+</script>
+</body></html>
