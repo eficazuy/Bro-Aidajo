@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin denso — maqueta</title>
+<style>
+@font-face{font-family:'Outfit';src:url('../../publico/fonts/outfit.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Manrope';src:url('../../publico/fonts/manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
+:root{
+  --fondo:#12100D; --superficie:#1B1814; --superficie-alta:#221E19;
+  --borde:rgba(255,238,220,.10); --borde-fuerte:rgba(255,238,220,.18);
+  --tinta:#FBF4EA; --tinta-suave:#CFC4B6; --tinta-tenue:#A2978A;
+  --acento:#E8671C; --acento-claro:#FF9A52; --sobre-acento:#190B02;
+  --bien:#5FC08E; --malo:#E8705A;
+}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--fondo);color:var(--tinta);
+  font-family:'Manrope',system-ui,sans-serif;font-size:14px;line-height:1.45}
+.pantalla{display:grid;grid-template-columns:204px 1fr;min-height:100vh}
+
+/* ---------------------------------------------------- costado */
+.costado{background:#0E0C0A;border-right:1px solid var(--borde);
+  padding:16px 10px;display:flex;flex-direction:column;gap:2px}
+.logo{font-family:'Outfit';font-weight:800;font-size:21px;letter-spacing:-.02em;
+  padding:2px 10px 2px;line-height:1.05}
+.logo i{color:var(--acento);font-style:normal}
+.logo small{display:block;font-family:'Manrope';font-weight:600;font-size:9.5px;
+  letter-spacing:.16em;color:var(--tinta-tenue);text-transform:uppercase;margin-top:3px}
+.grupo{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--tinta-tenue);padding:16px 10px 5px;font-weight:700}
+.tecla{display:flex;align-items:center;gap:9px;padding:6px 10px;border-radius:7px;
+  color:var(--tinta-suave);cursor:pointer;font-size:13.5px;font-weight:500}
+.tecla:hover{background:var(--superficie);color:var(--tinta)}
+.tecla.activa{background:var(--acento);color:var(--sobre-acento);font-weight:700}
+.tecla svg{width:15px;height:15px;opacity:.85;flex:none}
+.tecla.activa svg{opacity:1}
+.yo{margin-top:auto;display:flex;align-items:center;gap:9px;padding:8px 10px;
+  border-top:1px solid var(--borde);font-size:13px}
+.globo{width:25px;height:25px;border-radius:50%;background:var(--acento);
+  color:var(--sobre-acento);display:grid;place-items:center;font-weight:800;font-size:11.5px}
+
+/* ---------------------------------------------------- cabecera */
+.cuerpo{min-width:0;display:flex;flex-direction:column}
+.cabecera{display:flex;align-items:center;gap:14px;padding:13px 22px;
+  border-bottom:1px solid var(--borde);position:sticky;top:0;background:var(--fondo);z-index:5}
+h1{font-family:'Outfit';font-size:19px;font-weight:700;margin:0;letter-spacing:-.01em}
+.cifras{display:flex;gap:0;margin-left:6px;border-left:1px solid var(--borde);padding-left:16px}
+.cifra{padding:0 15px;border-right:1px solid var(--borde);line-height:1.15}
+.cifra:last-child{border:0}
+.cifra b{font-family:'Outfit';font-size:17px;font-weight:700;display:block}
+.cifra span{font-size:10.5px;color:var(--tinta-tenue);text-transform:uppercase;letter-spacing:.07em}
+.cifra.ojo b{color:var(--acento)}
+.derecha{margin-left:auto;display:flex;gap:7px;align-items:center}
+.buscar{display:flex;align-items:center;gap:7px;background:var(--superficie);
+  border:1px solid var(--borde);border-radius:7px;padding:0 10px;height:31px;width:230px}
+.buscar input{background:none;border:0;color:var(--tinta);font:inherit;font-size:13px;
+  width:100%;outline:none}
+.buscar svg{width:13px;height:13px;color:var(--tinta-tenue);flex:none}
+.boton{height:31px;padding:0 13px;border-radius:7px;border:1px solid var(--borde-fuerte);
+  background:var(--superficie);color:var(--tinta);font:inherit;font-size:13px;font-weight:600;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.boton:hover{background:var(--superficie-alta);border-color:var(--tinta-tenue)}
+.boton.llena{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento);font-weight:700}
+.boton.chico{height:26px;padding:0 9px;font-size:12px}
+
+/* ---------------------------------------------------- tabla */
+.zona{padding:0 22px 40px;overflow:auto}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+thead th{text-align:left;font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;
+  color:var(--tinta-tenue);font-weight:700;padding:11px 10px 7px;border-bottom:1px solid var(--borde);
+  position:sticky;top:0;background:var(--fondo)}
+tbody td{padding:0 10px;height:34px;border-bottom:1px solid rgba(255,238,220,.05);font-size:13.5px}
+tbody tr:hover{background:var(--superficie)}
+tbody tr:hover .alpasar{opacity:1}
+.alpasar{opacity:0;display:flex;gap:5px;justify-content:flex-end}
+.codigo{font-family:'Outfit';font-weight:700;font-size:14px;letter-spacing:.01em}
+.tenue{color:var(--tinta-tenue)}
+.num{text-align:right;font-weight:600}
+.pastilla{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;
+  padding:1.5px 7px;border-radius:20px;background:rgba(232,103,28,.14);color:var(--acento-claro)}
+.pastilla.ok{background:rgba(95,192,142,.14);color:var(--bien)}
+.barrita{width:54px;height:4px;border-radius:3px;background:rgba(255,238,220,.12);
+  display:inline-block;vertical-align:middle;overflow:hidden}
+.barrita i{display:block;height:100%;background:var(--acento);border-radius:3px}
+.barrita.lleno i{background:var(--bien)}
+
+/* ---------------------------------------------------- ficha */
+.ficha{padding:0 22px 40px;max-width:1000px}
+.solapas{display:flex;gap:2px;border-bottom:1px solid var(--borde);margin-bottom:18px}
+.solapa{padding:8px 13px;font-size:13px;font-weight:600;color:var(--tinta-tenue);
+  border-bottom:2px solid transparent;cursor:pointer;margin-bottom:-1px}
+.solapa.activa{color:var(--tinta);border-bottom-color:var(--acento)}
+fieldset{border:0;padding:0;margin:0 0 22px}
+legend{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta-tenue);
+  font-weight:700;padding:0 0 9px}
+.rejilla{display:grid;gap:11px 14px;align-items:end}
+.c4{grid-template-columns:repeat(4,1fr)}
+label{display:block}
+label span{display:block;font-size:11.5px;color:var(--tinta-suave);margin-bottom:3px;font-weight:600}
+input,select{width:100%;height:31px;padding:0 9px;border-radius:6px;font:inherit;font-size:13.5px;
+  background:var(--superficie);border:1px solid var(--borde);color:var(--tinta);outline:none}
+input:focus,select:focus{border-color:var(--acento);background:var(--superficie-alta)}
+input::placeholder{color:#6D655B}
+.ancho2{grid-column:span 2} .ancho3{grid-column:span 3} .ancho4{grid-column:span 4}
+.pie{display:flex;gap:7px;align-items:center;padding:11px 22px;border-top:1px solid var(--borde);
+  position:sticky;bottom:0;background:var(--fondo)}
+.tilde{display:flex;align-items:center;gap:7px;font-size:13px;height:31px}
+.tilde input{width:15px;height:15px;accent-color:var(--acento)}
+
+.nota{margin:0;padding:9px 22px;font-size:12px;color:var(--tinta-tenue);
+  border-bottom:1px solid var(--borde);background:#0E0C0A}
+.nota b{color:var(--acento-claro)}
+</style></head><body>
+
+<div class="pantalla">
+  <aside class="costado">
+    <div class="logo">Bro<i>°</i><small>Sofisticado</small></div>
+    <div class="grupo">La mercadería</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v8l-9 5-9-5V8l9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Productos</div>
+    <div class="tecla activa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/></svg>Posiciones</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 11h20"/></svg>Lo que hay</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="5"/><rect x="2" y="14" width="20" height="5"/></svg>Pallets</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 7h12v9H1z"/><path d="M13 10h4l3 3v3h-7z"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Cargas</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"/></svg>Huecos de picking</div>
+    <div class="grupo">El trabajo</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v20M2 12h20"/></svg>Ajustes</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>Tareas</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Inventarios</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Equipo</div>
+    <div class="grupo">Lo que sale</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12"/></svg>Clientes</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>Pedidos</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg>El libro</div>
+    <div class="yo"><div class="globo">M</div>Martín <span class="tenue" style="margin-left:auto;font-size:11px">Salir</span></div>
+  </aside>
+
+  <main class="cuerpo">
+    <p class="nota">Maqueta <b>1 · Posiciones</b> — la misma pantalla de tu captura. Entran 24 posiciones donde antes entraba 1.</p>
+    <header class="cabecera">
+      <h1>Posiciones</h1>
+      <div class="cifras">
+        <div class="cifra"><b>148</b><span>Posiciones</span></div>
+        <div class="cifra"><b>37</b><span>Con lugar</span></div>
+        <div class="cifra ojo"><b>2</b><span>Bloqueadas</span></div>
+      </div>
+      <div class="derecha">
+        <div class="buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input placeholder="Buscar posición, zona o pasillo"></div>
+        <button class="boton">Subir planilla</button>
+        <button class="boton">Bajar</button>
+        <button class="boton llena">+ Crear rack</button>
+      </div>
+    </header>
+    <div class="zona">
+      <table>
+        <thead><tr>
+          <th style="width:130px">Posición</th><th style="width:110px">Zona</th><th style="width:80px">Tipo</th>
+          <th style="width:125px">Ocupación</th><th style="width:90px" class="num">Recorrido</th>
+          <th>Qué tiene</th><th style="width:100px"></th>
+        </tr></thead>
+        <tbody>
+          <tr><td class="codigo">010101</td><td>Picking</td><td class="tenue">rack</td>
+            <td><span class="barrita"><i style="width:33%"></i></span> <span class="tenue">1/3</span></td>
+            <td class="num tenue">101</td><td class="tenue">Arroz 1 kg · 240 UN</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">010102</td><td>Picking</td><td class="tenue">rack</td>
+            <td><span class="barrita lleno"><i style="width:100%"></i></span> <span class="tenue">3/3</span></td>
+            <td class="num tenue">102</td><td class="tenue">Cerveza 473 cc · 1.440 UN</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">010103</td><td>Picking</td><td class="tenue">rack</td>
+            <td><span class="barrita"><i style="width:0%"></i></span> <span class="tenue">0/3</span></td>
+            <td class="num tenue">103</td><td class="tenue">—</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">020101</td><td>Almacén</td><td class="tenue">rack</td>
+            <td><span class="barrita lleno"><i style="width:100%"></i></span> <span class="tenue">2/2</span></td>
+            <td class="num tenue">201</td><td class="tenue">Yerba 1 kg · 48 bultos</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">020102</td><td>Almacén</td><td class="tenue">rack</td>
+            <td><span class="barrita"><i style="width:50%"></i></span> <span class="tenue">1/2</span></td>
+            <td class="num tenue">202</td><td class="tenue">Agua 2 L · 300 UN</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">CÁMARA-01</td><td>Cámara</td><td class="tenue">piso</td>
+            <td><span class="barrita"><i style="width:25%"></i></span> <span class="tenue">1/4</span></td>
+            <td class="num tenue">310</td><td class="tenue">Fiambre · 80 kg</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">CUARENTENA</td><td>Cuarentena</td><td class="tenue">piso</td>
+            <td><span class="barrita"><i style="width:20%"></i></span> <span class="tenue">1/5</span></td>
+            <td class="num tenue">—</td><td><span class="pastilla">2 lotes en revisión</span></td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">MUELLE 1</td><td>Muelle</td><td class="tenue">piso</td>
+            <td><span class="barrita"><i style="width:60%"></i></span> <span class="tenue">3/5</span></td>
+            <td class="num tenue">—</td><td class="tenue">Pedido 4 preparado</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">030101</td><td>Almacén</td><td class="tenue">rack</td>
+            <td><span class="barrita"><i style="width:0%"></i></span> <span class="tenue">0/2</span></td>
+            <td class="num tenue">301</td><td class="tenue">—</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">030102</td><td>Almacén</td><td class="tenue">rack</td>
+            <td><span class="barrita"><i style="width:100%"></i></span> <span class="tenue">2/2</span></td>
+            <td class="num tenue">302</td><td class="tenue">Fideos 500 g · 600 UN</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">030103</td><td>Almacén</td><td class="tenue">rack</td>
+            <td><span class="barrita"><i style="width:50%"></i></span> <span class="tenue">1/2</span></td>
+            <td class="num tenue">303</td><td class="tenue">Aceite 900 cc · 180 UN</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+          <tr><td class="codigo">030104</td><td>Almacén</td><td class="tenue">rack</td>
+            <td><span class="barrita"><i style="width:0%"></i></span> <span class="tenue">0/2</span></td>
+            <td class="num tenue">304</td><td class="tenue">—</td>
+            <td><div class="alpasar"><button class="boton chico">Ver</button><button class="boton chico">Editar</button></div></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="nota" style="border-top:1px solid var(--borde)">Maqueta <b>2 · Ficha del producto</b> — lo que antes eran seis pantallas de scroll.</p>
+    <header class="cabecera">
+      <button class="boton">‹ Volver</button>
+      <h1>Arroz 1 kg</h1>
+      <span class="pastilla ok">Activo</span>
+      <span class="tenue" style="font-size:12.5px">ARR-1K</span>
+      <div class="derecha">
+        <button class="boton">Dar de baja</button>
+        <button class="boton llena">Guardar</button>
+      </div>
+    </header>
+    <div class="ficha">
+      <div class="solapas">
+        <div class="solapa activa">Ficha</div><div class="solapa">Stock y posiciones</div>
+        <div class="solapa">Movimientos</div><div class="solapa">Presentaciones</div>
+      </div>
+      <fieldset><legend>Identificación</legend>
+        <div class="rejilla c4">
+          <label><span>SKU · no se cambia</span><input value="ARR-1K" disabled></label>
+          <label class="ancho2"><span>Descripción</span><input value="Arroz 1 kg"></label>
+          <label><span>Unidad</span><select><option>UN</option><option>KG</option></select></label>
+          <label class="ancho2"><span>Descripción corta, para la etiqueta</span><input placeholder="Arroz 1 kg"></label>
+          <label><span>Marca</span><input value="Nativa"></label>
+          <label><span>Familia</span><input value="Almacén"></label>
+          <label class="ancho2"><span>Código de barras</span><input value="7730123456789"></label>
+          <label><span>Proveedor</span><input value="Molinos del Sur"></label>
+          <label><span>Peso (kg)</span><input value="1,02"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Almacenamiento</legend>
+        <div class="rejilla c4">
+          <label><span>Hueco de picking</span><input value="PICK-03"></label>
+          <label><span>Mínimo en el hueco</span><input value="24"></label>
+          <label><span>Cuánto entra</span><input value="96"></label>
+          <label><span>Stock mínimo</span><input value="240"></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>Control</legend>
+        <div class="rejilla c4">
+          <div class="tilde"><input type="checkbox" checked id="a"><label for="a" style="font-weight:500">Lleva lote</label></div>
+          <div class="tilde"><input type="checkbox" checked id="b"><label for="b" style="font-weight:500">Lleva vencimiento</label></div>
+          <label><span>Días mínimos para despachar</span><input value="30"></label>
+          <label><span>Precio</span><input value="48,00"></label>
+        </div>
+      </fieldset>
+    </div>
+  </main>
+</div>
+</body></html>
