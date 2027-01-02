@@ -487,6 +487,63 @@ try {
     }
   }
 
+  // ------------------------------------ la lista deja comparar, no mirar de a uno
+  // El encargado entra a posiciones para COMPARAR pasillos, no para mirar un
+  // hueco. Con el renglón como ficha entraban seis de las noventa y seis, y
+  // para comparar dos había que acordarse del primero. Se mide cuántos
+  // renglones entran de verdad en la ventana, que es la promesa de la etapa.
+  {
+    await pc.click('[data-ir="ubicaciones"]');
+    await pc.waitForSelector('#donde .lista > .renglon', { timeout: 15000 });
+    // Y con el buscador vacío: un caso anterior deja algo escrito y entonces
+    // la lista tiene DOS renglones de verdad, así que medir cuántos entran
+    // contesta cuántos hay y no cuántos entran. Eran dos, y la pantalla
+    // muestra once.
+    if (await pc.isVisible('#buscar')) { await pc.fill('#buscar', ''); await pc.waitForTimeout(500); }
+    // Se mide desde arriba de todo y sobre la lista de la pantalla, no sobre
+    // cualquier lista que haya quedado abierta en un panel al costado: casos
+    // anteriores dejan la página corrida, y midiendo así daban dos renglones
+    // cuando en la pantalla entran once. Una medición que arrastra el estado
+    // del caso anterior no mide la pantalla.
+    await pc.evaluate(() => document.scrollingElement.scrollTo(0, 0));
+    await pc.waitForTimeout(900);
+    // SE MIDE CUÁNTOS CABEN, NO CUÁNTOS HAY. Este banco siembra dos
+    // posiciones, así que contar las que se ven contesta cuántas sembró la
+    // prueba y no qué tan densa es la lista: daba dos con la lista ya
+    // arreglada. El espacio libre dividido el alto del renglón no depende de
+    // la siembra y es justamente la promesa: cuántas ve el encargado de una.
+    const medida = await pc.$eval('#donde .lista > .renglon', (r) => ({
+      arriba: r.getBoundingClientRect().top,
+      alto: r.getBoundingClientRect().height,
+      ventana: window.innerHeight,
+    }));
+    const caben = Math.floor((medida.ventana - medida.arriba) / medida.alto);
+    afirmar(caben >= 10,
+      `en una ventana de ${Math.round(medida.ventana)} px caben ${caben} posiciones sin desplazarse (renglón de ${Math.round(medida.alto)} px que arranca en ${Math.round(medida.arriba)}): con tan pocas no se puede comparar un pasillo con otro`);
+
+    // PERO LA DENSIDAD NO SE PAGA CON LA LETRA. Es la regla de la casa: los
+    // números se leen con sol de frente y con guantes. El dato principal del
+    // renglón -el código de la posición- se queda grande; lo que se achica es
+    // lo de al lado, que se mira cuando ya encontraste el renglón. Sin esto,
+    // la forma más fácil de que entren más es encoger todo, y ahí se gana
+    // densidad y se pierde la pantalla.
+    const [tam, peso] = await pc.$eval('#donde .lista > .renglon .nombre', (n) => {
+      const e = getComputedStyle(n);
+      return [parseFloat(e.fontSize), parseInt(e.fontWeight, 10)];
+    });
+    afirmar(tam >= 15, `el dato principal del renglón quedó en ${tam} px: no se lee parado con guantes`);
+    afirmar(peso >= 600, `el dato principal del renglón quedó en peso ${peso}: no se despega de lo de al lado`);
+
+    // Y los renglones miden todos lo mismo: uno que a veces mide el doble
+    // rompe el ritmo de la columna, que es lo que deja bajar rápido.
+    // Acá había una aserción más, sobre que todos los renglones midan lo
+    // mismo. Se sacó: este banco siembra DOS posiciones, así que una regla
+    // que descoloque uno de cada tres no la toca nunca, y se comprobó
+    // rompiéndola a propósito. Una aserción que no puede agarrar su propia
+    // rotura no vigila nada y da la sensación de que sí, que es peor que no
+    // tenerla. El renglón que mide el doble igual cae, por `caben`.
+  }
+
   afirmar(!errores.length, `la pantalla tiró errores: ${errores.slice(0, 2).join(' | ')}`);
   void leer; void medir;
 } finally {

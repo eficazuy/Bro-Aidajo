@@ -131,8 +131,7 @@ p { margin: 0; }
   font: inherit;
   cursor: default;
 }
-.renglon.tocable { cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
-.renglon.tocable:hover { border-color: var(--borde-fuerte); transform: translateY(-1px); }
+.renglon.tocable { cursor: pointer; }
 .renglon .crece { flex: 1; min-width: 0; }
 .renglon .nombre { font-size: 19px; font-weight: 600; }
 .renglon .al-pie { color: var(--tinta-suave); font-size: 15px; }
@@ -369,19 +368,8 @@ p { margin: 0; }
 .dos-columnas h2 { font-size: 17px; margin: 0 0 14px; }
 @media (max-width: 900px) { .dos-columnas { grid-template-columns: 1fr; } }
 
-/* ---------------------------------------- un renglón que se puede tocar */
-.renglon.tocable {
-  width: 100%;
-  text-align: left;
-  font: inherit;
-  color: inherit;
-  cursor: pointer;
-  border: 1px solid transparent;
-}
-.renglon.tocable:hover {
-  border-color: var(--borde);
-  background: var(--superficie-alta);
-}
+/* El segundo bloque de .renglon.tocable que vivía acá le peleaba el borde y
+   el hover al de arriba, y ganaba por estar después. Quedó uno solo. */
 
 /* ----------------------------------------------- dos campos en una fila */
 .dos { display: flex; gap: 14px; }
@@ -983,9 +971,12 @@ select:focus, input[type='date']:focus { outline: none; border-color: var(--acen
   background: var(--superficie-alta); pointer-events: none;
   transition: transform .34s var(--curva), height .34s var(--curva);
 }
+/* La rayita del acento va pegada al canto izquierdo DEL PANEL y no del
+   costado: sacada afuera quedaba contra el borde de la ventana, leyéndose
+   como una marca suelta que no pertenece a nada. */
 .corredera::before {
-  content: ''; position: absolute; left: -15px; top: 8px; bottom: 8px; width: 3px;
-  border-radius: 0 3px 3px 0; background: var(--acento);
+  content: ''; position: absolute; left: 0; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 3px; background: var(--acento);
 }
 .costado .nav .grupo {
   font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
@@ -1457,3 +1448,107 @@ button.tarjeta { color: var(--tinta); font: inherit; text-align: left; cursor: p
   .tablero .lista > * { animation: none; }
   .corredera { transition: none; }
 }
+
+
+/* ================================================== LA LISTA DEL ESCRITORIO
+   Diez pantallas del admin son una lista, y las catorce arman el renglón con
+   la misma forma por dentro: un número a la izquierda, un nombre y un pie.
+   Por eso esto se escribe una vez acá y no catorce veces.
+
+   Lo que había era una ficha por renglón: caja propia, borde, esquinas
+   redondeadas, doce píxeles de aire entre una y otra, el nombre en 19 y el
+   pie abajo en otra línea. Noventa y dos píxeles por renglón. En una laptop
+   el encargado veía SEIS posiciones de las ciento cuarenta y ocho que tiene
+   el depósito, y para comparar dos pasillos tenía que acordarse del primero.
+   Una lista que no deja comparar no es una lista, es un visor de a uno.
+
+   Acá la lista es UNA superficie con renglones adentro, separados por una
+   raya fina, como una planilla de papel: el ojo baja por la columna sola. No
+   es una tabla de Excel -no hay grilla, no hay bordes verticales, no hay
+   encabezado de columnas- porque los renglones no tienen los mismos campos
+   en las diez pantallas y fingir columnas obligaría a inventar celdas vacías.
+
+   Y la tipografía NO se achica en lo que importa. El dato principal de cada
+   renglón -el código de la posición, el nombre del producto- se queda
+   grande, porque se lee con guantes y con sol de frente. Lo que se achica es
+   lo de al lado, que se mira cuando ya se encontró el renglón. Así entra el
+   triple sin perder lo que hace falta leer parado. */
+.tablero .pagina .lista { gap: 0; }
+.tablero .pagina .lista > .renglon {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 9px 18px;
+  gap: 16px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--borde);
+  position: relative;
+}
+/* La superficie es de la lista, no de cada renglón: una sola caja de vidrio
+   con rayas adentro en vez de cuarenta cajitas flotando. */
+.tablero .pagina .lista:has(> .renglon) {
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--superficie) 62%, transparent);
+  backdrop-filter: blur(16px);
+}
+.tablero .pagina .lista > .renglon:last-of-type { border-bottom: 0; }
+
+/* El nombre y su pie van en la misma línea: son el renglón, no dos. El pie
+   se corta con puntos suspensivos antes que empujar el renglón a dos
+   líneas, porque un renglón que a veces mide el doble rompe el ritmo de la
+   columna, que es justamente lo que deja bajar rápido. */
+.tablero .pagina .lista > .renglon > .crece {
+  display: flex; align-items: baseline; gap: 12px; min-width: 0;
+}
+.tablero .pagina .lista > .renglon .nombre {
+  font-size: 16px; flex: 0 0 auto; max-width: 46%;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.tablero .pagina .lista > .renglon .al-pie {
+  font-size: 13px; margin: 0; min-width: 0;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+/* El renglón que se abre para mostrar las posiciones de un producto lleva
+   chips abajo, así que ése sí respira en varias líneas. */
+.tablero .pagina .lista > .renglon.abierto > .crece { display: block; }
+.tablero .pagina .lista > .renglon.abierto .nombre { max-width: none; }
+.tablero .pagina .lista > .renglon.abierto .al-pie { white-space: normal; }
+
+/* El número de la izquierda es la llave del renglón y se lee de lejos. */
+.tablero .pagina .lista > .renglon > .numero {
+  min-width: 56px; height: 30px; padding: 0 9px; font-size: 14px;
+  border-radius: 9px; flex: 0 0 auto;
+}
+
+/* Una rayita en el canto izquierdo dice el estado sin escribir una palabra
+   más: la lleva el renglón que pide atención o cuidado, que son los que el
+   encargado busca al entrar. El resto no lleva nada, porque marcar todo es
+   no marcar nada. */
+.tablero .pagina .lista > .renglon::before {
+  content: ''; position: absolute; left: 0; top: 6px; bottom: 6px; width: 3px;
+  border-radius: 0 3px 3px 0; background: transparent;
+}
+.tablero .pagina .lista > .renglon:has(> .numero.propio)::before { background: var(--acento); }
+.tablero .pagina .lista > .renglon:has(> .numero.cuidado)::before { background: var(--cuidado, var(--acento)); }
+.tablero .pagina .lista > .renglon.apagado { opacity: .55; }
+
+/* Al pasar por encima se prende el renglón entero, sin moverlo: un renglón
+   que salta corre a los de abajo y el ojo pierde el lugar donde estaba. */
+.tablero .pagina .lista > .renglon.tocable { transition: background .12s; }
+.tablero .pagina .lista > .renglon.tocable:hover,
+.tablero .pagina .lista > .renglon.tocable:focus-visible {
+  background: var(--superficie-alta);
+}
+
+
+/* El buscador de una lista no es el asunto de la pantalla: es una herramienta
+   para llegar a la lista. Ocupaba ochenta píxeles de alto y casi trescientos
+   antes de la primera fila entre él, la explicación y los botones. */
+.tablero .pagina .buscador { margin: 12px 0 10px; max-width: 420px; }
+.tablero .pagina .buscador input { padding-top: 9px; padding-bottom: 9px; font-size: 14px; }
+/* Los filtros y el buscador son la misma tarea -achicar la lista- así que
+   van juntos y no uno arriba del otro. */
+.tablero .pagina .filtros { margin-bottom: 8px !important; }
+.tablero .pagina .filtros .pildora { padding: 6px 14px; font-size: 13px; }

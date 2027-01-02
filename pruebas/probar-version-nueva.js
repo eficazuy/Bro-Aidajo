@@ -56,9 +56,49 @@ try {
   marcar('nueva');
   const sw = join(sitio, 'sw.js');
   writeFileSync(sw, readFileSync(sw, 'utf8').replace(/const VERSION = '[^']+'/, "const VERSION = '99.0.0'"));
-  await hoja.evaluate(async () => (await navigator.serviceWorker.getRegistration()).update());
-  await hoja.waitForSelector('.version-nueva button', { timeout: 20000 });
-  afirmar(true, 'avisa que hay una versión nueva');
+  // SE RECARGA LA PÁGINA, que es lo que hace una persona cuando quiere ver
+  // un cambio. Antes este caso pedía la actualización desde la página
+  // (`registration.update()`), y ése es justo el único camino donde el aviso
+  // ya está enganchado, así que el banco daba verde con el aviso roto: al
+  // recargar, el navegador encuentra la versión nueva DURANTE el registro y
+  // el aviso se disparaba antes de que nadie lo escuchara. La versión nueva
+  // quedaba instalada y esperando, sin barra y sin decir nada.
+  await hoja.reload();
+  await hoja.waitForFunction(() => window.__marca);
+  afirmar(await marca() === 'vieja',
+    'después de recargar ya corre lo nuevo sin que nadie lo haya aceptado');
+  // Y la barra aparece sola. Esta aserción decía `afirmar(true, ...)`: se
+  // daba la razón sola y no podía fallar nunca, que es exactamente por qué
+  // la falla de arriba vivió sin que nadie la viera.
+  const hayBarra = await hoja.waitForSelector('.version-nueva button', { timeout: 20000 })
+    .then(() => true).catch(() => false);
+  afirmar(hayBarra, 'recargando no avisa que hay una versión nueva, así que no hay forma de pasarse a ella');
+  afirmar((await hoja.textContent('.version-nueva')).includes('versión nueva'),
+    'la barra está pero no dice qué es');
+
+  // SE RECARGA UNA SEGUNDA VEZ, SIN HABER TOCADO "ACTUALIZAR".
+  //
+  // Es el caso que de verdad agarra la falla, y hace falta porque la de
+  // arriba es una CARRERA: al recargar, el aviso puede engancharse antes o
+  // después de que el navegador encuentre la versión nueva, y casi siempre
+  // llega a tiempo. Una prueba que depende de quién gana una carrera da
+  // verde con el código roto, que fue exactamente lo que pasó acá.
+  //
+  // Esta recarga no es una carrera: la versión nueva YA está esperando de la
+  // vez anterior, así que no se dispara ningún evento nuevo. Si lo único que
+  // avisa es el evento, acá no aparece nada y la persona se queda para
+  // siempre en la versión vieja sin forma de enterarse. Y es lo que pasa de
+  // verdad: vio la barra, siguió trabajando, recargó más tarde, y la barra
+  // no volvió nunca.
+  await hoja.reload();
+  await hoja.waitForFunction(() => window.__marca);
+  const siguePreguntando = await hoja.waitForSelector('.version-nueva button', { timeout: 15000 })
+    .then(() => true).catch(() => false);
+  afirmar(siguePreguntando,
+    'la versión nueva quedó esperando y la barra no vuelve: se queda en la vieja para siempre');
+  // Y la que espera tiene que ser la nueva de verdad, no una barra de adorno.
+  afirmar(await hoja.evaluate(async () => !!(await navigator.serviceWorker.getRegistration())?.waiting),
+    'no hay ninguna versión esperando, así que la barra no lleva a ningún lado');
 
   const guardado = await hoja.evaluate(async () => {
     const c = await caches.open('bro-aidajo-99.0.0');

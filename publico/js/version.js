@@ -22,6 +22,29 @@ if ('serviceWorker' in navigator && !new URLSearchParams(location.search).has('e
         if (nuevo.state === 'installed' && navigator.serviceWorker.controller) avisar(nuevo);
       });
     });
+
+    // Y ADEMÁS SE MIRA SI YA HABÍA UNA ESPERANDO, que es el caso que de
+    // verdad pasa. El navegador compara sw.js solo al cargar la página, así
+    // que cuando hay versión nueva la encuentra DURANTE el registro: el
+    // aviso se dispara antes de que la línea de arriba lo esté escuchando,
+    // porque esa línea corre recién cuando el registro termina.
+    //
+    // Resultado: la versión nueva quedaba instalada y esperando, sin barra y
+    // sin decir nada, hasta que la persona cambiara de pestaña y volviera. El
+    // que recarga para ver el cambio -que es lo que uno hace- seguía viendo
+    // la vieja y no tenía forma de enterarse de por qué.
+    if (reg.waiting && navigator.serviceWorker.controller) avisar(reg.waiting);
+    // Una instalándose ahora mismo tampoco tiene quién la escuche. Esta rama
+    // NO la vigila el banco: para verla habría que cargar la página en el
+    // instante exacto en que se está instalando, y una prueba que depende de
+    // ganar una carrera da verde con el código roto. Queda por el mismo
+    // motivo que la de arriba, no porque alguien la haya probado.
+    if (reg.installing) {
+      const yendo = reg.installing;
+      yendo.addEventListener('statechange', () => {
+        if (yendo.state === 'installed' && navigator.serviceWorker.controller) avisar(yendo);
+      });
+    }
   }).catch(() => {});
 }
 

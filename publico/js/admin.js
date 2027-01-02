@@ -200,9 +200,22 @@ function correrLaCorredera() {
   const corredera = nav?.querySelector('.corredera');
   const activo = nav?.querySelector('[aria-current="true"]');
   if (!nav || !corredera || !activo) return;
+  // SE MIDE CON RECTÁNGULOS Y NO CON offsetTop.
+  //
+  // offsetTop se mide contra el primer padre POSICIONADO, que no tiene por
+  // qué ser el menú: acá era el costado. Restarle el offsetTop del menú
+  // parecía corregirlo, pero ese número también se mide contra otro padre,
+  // así que quedaba un desplazamiento de más y la corredera se paraba encima
+  // del rótulo de un grupo en vez de encima del botón.
+  //
+  // El rectángulo de un elemento es dónde está en la ventana, y no le
+  // importa quién sea su padre: la resta de dos rectángulos es la distancia
+  // de verdad entre los dos.
+  const suyo = activo.getBoundingClientRect();
+  const delMenu = nav.getBoundingClientRect();
   corredera.hidden = false;
-  corredera.style.height = `${activo.offsetHeight}px`;
-  corredera.style.transform = `translateY(${activo.offsetTop - nav.offsetTop}px)`;
+  corredera.style.height = `${suyo.height}px`;
+  corredera.style.transform = `translateY(${suyo.top - delMenu.top + nav.scrollTop}px)`;
 }
 
 /**
