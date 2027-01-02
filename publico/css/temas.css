@@ -31,6 +31,10 @@
   --velo: 18, 16, 13;        /* el fondo en crudo, para los degradés sobre foto */
   --paisaje: url('../img/temas/conteo.webp');
   --sombra: 0 18px 50px rgba(0, 0, 0, 0.45);
+  /* La curva con la que se mueve todo lo que se mueve. Una sola, para que la
+     plataforma entera se sienta de la misma mano: arranca rápido y frena
+     despacio, como frena un autoelevador bien manejado. */
+  --curva: cubic-bezier(.22, 1, .36, 1);
 }
 
 [data-tema='celeste'] {
@@ -76,4 +80,38 @@
   --acento: #B59CE8; --acento-claro: #D3C2FF; --sobre-acento: #140A24;
   --bien: #7FE0B0; --malo: #FF8A8A; --velo: 10, 6, 20;
   --paisaje: url('../img/temas/noche.webp');
+}
+
+
+/* ===================================================== EL MODO CLARO
+   No es un tema más: es el MISMO carbón y naranja dado vuelta. Son dos
+   depósitos distintos, el que trabaja con la persiana baja y el que tiene la
+   oficina al sol, y obligar a uno a la pantalla del otro es pedirle que
+   entrecierre los ojos ocho horas.
+
+   Va en este archivo y no en una hoja aparte porque acá viven TODOS los
+   colores: ninguna pantalla escribe uno a mano, así que el modo claro se
+   resuelve cambiando las mismas variables que usa el oscuro y ni una línea
+   más. Ésa es toda la ventaja de tener las paletas en un solo lugar.
+
+   El acento no cambia de tono, cambia de peso: sobre papel el naranja de
+   pantalla encandila, así que el texto en acento usa uno más quemado y lo que
+   va ARRIBA del acento pasa a ser casi blanco, porque el mismo naranja que
+   sobre negro es claro, sobre blanco es oscuro. */
+[data-modo='claro'] {
+  --fondo: #F6F3EE;
+  --superficie: #FFFFFF;
+  --superficie-alta: #FFFFFF;
+  --borde: rgba(25, 11, 2, 0.12);
+  --borde-fuerte: rgba(25, 11, 2, 0.22);
+  --tinta: #1C1712;
+  --tinta-suave: #554C42;
+  --tinta-tenue: #756A5E;
+  --acento: #D4550C;
+  --acento-claro: #A8430A;   /* el acento para LEER: sobre papel el claro se lava */
+  --sobre-acento: #FFF6EF;
+  --bien: #1E7B4E;
+  --malo: #B03A28;
+  --velo: 246, 243, 238;
+  --sombra: 0 14px 40px rgba(25, 11, 2, 0.12);
 }

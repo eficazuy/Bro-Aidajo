@@ -45,7 +45,6 @@ function laLista(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Productos</h1>
         <p class="bajada">El SKU es la llave y no se cambia nunca: todos los movimientos lo nombran. Uno mal cargado se da de baja y se crea de nuevo.</p>
       </div>
       <div class="acciones">

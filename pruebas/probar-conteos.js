@@ -618,8 +618,11 @@ try {
   afirmar(!(await otro.isVisible('[data-ir="conteos"]')), 'con el módulo apagado igual aparece la pantalla de inventarios');
 
   await otro.goto(`${SIN_CONTEOS}/index.html?emulador=1#conteos`);
-  await otro.waitForSelector('#donde h1', { timeout: 15000 });
-  afirmar((await otro.textContent('#donde h1')) !== 'Inventarios',
+  // El nombre de dónde estás vive ahora en la cabecera de arriba y no adentro
+  // de la pantalla: una sola barra con el título, los números y las acciones.
+  // Lo que se verifica es lo mismo de antes, leído donde la persona lo lee.
+  await otro.waitForSelector('#titulo', { timeout: 15000 });
+  afirmar((await otro.textContent('#titulo')) !== 'Inventarios',
     'con el módulo apagado se llega igual escribiendo el hash en la dirección');
   afirmar(!pedidos.some((u) => u.includes('pantalla-conteos.js')),
     'con el módulo apagado el navegador igual se descarga el archivo de la pantalla');

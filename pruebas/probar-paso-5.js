@@ -358,7 +358,8 @@ try {
   await pc2.fill('#clave', 'una-clave-larga');
   await pc2.click('#entrar');
   await pc2.waitForSelector('.nav');
-  await pc2.waitForSelector('#donde h1');
+  // El título está en la cabecera de arriba, no adentro de la pantalla.
+  await pc2.waitForSelector('#titulo');
 
   afirmar(!(await pc2.isVisible('[data-ir="cargas"]')),
     'con el módulo de importaciones apagado, la pantalla de cargas sigue en la navegación');

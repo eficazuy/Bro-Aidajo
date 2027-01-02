@@ -29,7 +29,6 @@ export async function pintarAjustes(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Ajustes a resolver</h1>
         <p class="bajada">
           Lo que el piso reportó y todavía nadie resolvió. <strong>Aprobar mueve el stock</strong>
           y queda firmado por vos, con la solicitud colgada: el libro contesta quién lo vio y

@@ -454,6 +454,39 @@ try {
     await enElCelu.close();
   }
 
+  // ------------------------------------------ la cabecera, en las que haya
+  // El nombre de dónde estás vive arriba, en la barra, y una sola vez. Antes
+  // estaba arriba Y adentro de la pantalla: en una laptop eso empujaba el
+  // trabajo abajo del pliegue, que es exactamente de lo que se trataba.
+  // Se recorre la navegación entera y no una pantalla elegida a dedo, porque
+  // el armazón es uno solo pero los cuerpos son catorce archivos distintos.
+  {
+    await pc.click('[data-ir="hoy"]');
+    await pc.waitForTimeout(700);
+    const menu = await pc.$$eval('.nav [data-ir]', (bs) =>
+      bs.map((b) => [b.dataset.ir, b.textContent.replace(/\s*\d+\s*$/, '').trim()]));
+    afirmar(menu.length >= 10, `la navegación del admin quedó con ${menu.length} pantallas`);
+    for (const [id, nombre] of menu) {
+      await pc.click(`[data-ir="${id}"]`);
+      await pc.waitForTimeout(650);
+      const arriba = (await pc.textContent('#titulo') || '').trim();
+      afirmar(arriba === nombre,
+        `en "${id}" la cabecera dice "${arriba}" y el menú "${nombre}": no se sabe dónde se está`);
+      // El cuerpo no repite el nombre. Se miran los títulos grandes que la
+      // pantalla pinta de entrada, no los de una ficha abierta adentro.
+      // Se comparan parecidos y no iguales: el menú dice "Equipo" y la
+      // pantalla decía "El equipo". Para quien mira son la misma palabra dos
+      // veces, aunque para un === sean distintas. Esto lo encontró una rotura
+      // a propósito que la primera versión de esta prueba dejaba pasar.
+      const igualito = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+        .replace(/^(el|la|los|las)\s+/, '').replace(/[^a-z0-9 ]/g, '').trim();
+      const repite = await pc.$$eval('#donde h1', (hs) => hs.map((h) => h.textContent.trim()));
+      const choca = repite.find((t) => igualito(t) === igualito(arriba));
+      afirmar(!choca,
+        `en "${id}" el título "${arriba}" se dice dos veces: arriba y de nuevo adentro como "${choca}"`);
+    }
+  }
+
   afirmar(!errores.length, `la pantalla tiró errores: ${errores.slice(0, 2).join(' | ')}`);
   void leer; void medir;
 } finally {

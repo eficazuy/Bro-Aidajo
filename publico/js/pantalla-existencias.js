@@ -19,7 +19,6 @@ export async function pintarExistencias(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Lo que hay</h1>
         <p class="bajada">
           El stock no se escribe: es el saldo del libro. Cada número de acá salió de un movimiento
           que alguien firmó, y se puede ir a ver cuál.

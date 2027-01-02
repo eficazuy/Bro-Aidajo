@@ -22,7 +22,6 @@ const arranqueDelDia = () => { const d = new Date(); d.setHours(0, 0, 0, 0); ret
 
 export async function pintarTablero(donde) {
   donde.innerHTML = `
-    <h1>Hoy en el depósito</h1>
     <p class="bajada">
       Lo que está pasando, ahora mismo. Se actualiza solo: lo que ves es lo que hay.
     </p>

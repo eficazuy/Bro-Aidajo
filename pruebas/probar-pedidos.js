@@ -554,8 +554,11 @@ try {
   afirmar(!(await otro.isVisible('[data-ir="clientes"]')), 'con el módulo apagado igual aparece la pantalla de clientes');
 
   await otro.goto(`${SIN_PEDIDOS}/index.html?emulador=1#pedidos`);
-  await otro.waitForSelector('#donde h1', { timeout: 15000 });
-  afirmar((await otro.textContent('#donde h1')) !== 'Pedidos',
+  // El nombre de dónde estás vive ahora en la cabecera de arriba, no adentro
+  // de la pantalla: una sola barra con el título, los números y las acciones.
+  // Se verifica lo mismo de antes, leído donde la persona lo lee.
+  await otro.waitForSelector('#titulo', { timeout: 15000 });
+  afirmar((await otro.textContent('#titulo')) !== 'Pedidos',
     'con el módulo apagado se llega igual escribiendo el hash en la dirección');
   afirmar(!pedidosDelNavegador.some((u) => u.includes('pantalla-pedidos.js')),
     'con el módulo apagado el navegador igual se descarga el archivo de la pantalla');

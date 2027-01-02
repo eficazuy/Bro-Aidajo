@@ -185,7 +185,10 @@ try {
   await pc.waitForSelector('.nav');
 
   // ------------------------------------------- 1. el tablero es lo primero
-  afirmar(/^Hoy\b/.test((await pc.textContent('#donde h1')) || ''),
+  // La pantalla se llama "El depósito" y el grupo del costado "Hoy", como la
+  // maqueta aprobada. Lo que se vigila es lo mismo: que al entrar caiga en el
+  // tablero y no en una lista.
+  afirmar((await pc.textContent('#titulo')) === 'El depósito',
     'lo primero que ve el encargado al entrar tendría que ser el tablero de hoy');
   afirmar(await pc.isVisible('[data-ir="tareas"]'), 'con el módulo prendido no aparece la pantalla de tareas');
 
@@ -427,8 +430,11 @@ try {
   afirmar(!(await otro.isVisible('[data-ir="tareas"]')), 'con el módulo apagado igual aparece la pantalla de tareas');
 
   await otro.goto(`${SIN_TAREAS}/index.html?emulador=1#tareas`);
-  await otro.waitForSelector('#donde h1', { timeout: 15000 });
-  afirmar((await otro.textContent('#donde h1')) !== 'Tareas',
+  // El nombre de dónde estás vive ahora en la cabecera de arriba, no adentro
+  // de la pantalla: una sola barra con el título, los números y las acciones.
+  // Se verifica lo mismo de antes, leído donde la persona lo lee.
+  await otro.waitForSelector('#titulo', { timeout: 15000 });
+  afirmar((await otro.textContent('#titulo')) !== 'Tareas',
     'con el módulo apagado se llega igual escribiendo el hash en la dirección');
   afirmar(!pedidos.some((u) => u.includes('pantalla-tareas.js')),
     'con el módulo apagado el navegador igual se descarga el archivo de la pantalla');

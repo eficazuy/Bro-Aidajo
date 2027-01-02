@@ -13,7 +13,6 @@ let productos = [];
 
 export async function pintarLibro(donde) {
   donde.innerHTML = `
-    <h1>El libro</h1>
     <p class="bajada">
       Se escribe una vez y no se toca nunca más, ni el admin. Si el stock y el libro alguna vez no
       coinciden, manda el libro.

@@ -20,34 +20,9 @@ import { AMBIENTES, ambientePuesto, ponerAmbiente, fotoDe } from './ambiente.js'
 import { relojEnVivo } from './reloj.js';
 import { esc } from './ui.js';
 import { alSalirDeAca, ir } from './terminal.js';
-
-// Las emisoras son las de la Bro° anterior: suenan en el navegador, sin app de
-// por medio y sin cuenta de nadie.
-const RADIOS = [
-  { id: 'pipicucu', nombre: 'Radio Pipí Cucú', donde: 'Montevideo · De todo un poco', url: 'https://comodin.uy/radio/8000/320.mp3' },
-  { id: 'babel', nombre: 'Babel FM', donde: 'Montevideo · Música del mundo', url: 'https://streaming.babelfm.uy/babel.mp3' },
-  { id: 'fip', nombre: 'FIP', donde: 'París · Jazz y soul', url: 'https://icecast.radiofrance.fr/fip-hifi.aac' },
-  { id: 'paradise', nombre: 'Radio Paradise', donde: 'California · Rock sin cortes', url: 'https://stream.radioparadise.com/aac-320' }
-];
-
-// El audio vive fuera de la pantalla a propósito: si lo creara la pantalla, al
-// salir del recreo se iría con ella y la radio se cortaría sola.
-let audio = null;
-let sonando = null;
-
-function ponerRadio(id) {
-  const r = RADIOS.find((x) => x.id === id) || RADIOS[0];
-  if (!audio) audio = new Audio();
-  audio.src = r.url;
-  audio.play().then(() => { sonando = r.id; }).catch(() => { sonando = null; });
-  sonando = r.id;
-  try { localStorage.setItem('bro-radio', r.id); } catch { /* da igual */ }
-  return r;
-}
-function cortarRadio() { if (audio) { audio.pause(); audio.src = ''; } sonando = null; }
-const radioElegida = () => {
-  try { return localStorage.getItem('bro-radio') || RADIOS[0].id; } catch { return RADIOS[0].id; }
-};
+// La radio salió a su propio módulo: la comparten el recreo del Bro y el
+// costado del admin, y sigue sonando al cambiar de pantalla.
+import { RADIOS, ponerRadio, cortarRadio, radioElegida, queSuena } from './radio.js';
 
 /** Lo que trae el hosting. Nunca tira: devuelve null y la pantalla lo dice. */
 async function traer(tipo) {
@@ -81,7 +56,7 @@ export async function pintarRecreo(pantalla) {
       <section class="tarjeta-recreo">
         <div class="rotulo">La radio</div>
         <div class="radio">
-          <div class="disco-grande ${sonando ? 'girando' : ''}" id="disco"><i></i></div>
+          <div class="disco-grande ${queSuena() ? 'girando' : ''}" id="disco"><i></i></div>
           <div class="crece">
             <strong id="nombre-radio"></strong>
             <span class="al-pie" id="donde-radio"></span>
@@ -124,18 +99,18 @@ export async function pintarRecreo(pantalla) {
 
   // ------------------------------------------------------------- la radio
   const dibujarRadio = () => {
-    const r = RADIOS.find((x) => x.id === (sonando || radioElegida())) || RADIOS[0];
+    const r = RADIOS.find((x) => x.id === (queSuena() || radioElegida())) || RADIOS[0];
     $('#nombre-radio').textContent = r.nombre;
     $('#donde-radio').textContent = r.donde;
-    $('#sonar').innerHTML = sonando
+    $('#sonar').innerHTML = queSuena()
       ? '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>'
       : '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>';
-    $('#disco').classList.toggle('girando', !!sonando);
+    $('#disco').classList.toggle('girando', !!queSuena());
     pantalla.querySelectorAll('[data-radio]').forEach((b) => {
-      b.classList.toggle('viva', b.dataset.radio === (sonando || radioElegida()));
+      b.classList.toggle('viva', b.dataset.radio === (queSuena() || radioElegida()));
     });
   };
-  $('#sonar').onclick = () => { if (sonando) cortarRadio(); else ponerRadio(radioElegida()); dibujarRadio(); };
+  $('#sonar').onclick = () => { if (queSuena()) cortarRadio(); else ponerRadio(radioElegida()); dibujarRadio(); };
   pantalla.querySelectorAll('[data-radio]').forEach((b) => {
     b.onclick = () => { ponerRadio(b.dataset.radio); dibujarRadio(); };
   });
