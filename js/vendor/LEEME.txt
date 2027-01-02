@@ -1,0 +1,35 @@
+VERSION 10.14.1
+
+# El SDK de Firebase
+
+Estos tres archivos son el SDK de Firebase, bajados de
+https://www.gstatic.com/firebasejs/10.14.1/ y guardados acá a propósito.
+
+Por qué no se piden a Google cada vez: así cada instalación de cliente es
+autónoma. Si mañana el firewall de un depósito bloquea ese dominio, o Google
+cambia la ruta, la plataforma sigue andando igual. Y el celular del Bro no
+depende de bajar 700 kB de otro servidor la primera vez que abre la app.
+
+Lo único que se les tocó: la URL absoluta con la que firebase-auth.js y
+firebase-firestore.js se traen a firebase-app.js, cambiada por './firebase-app.js'.
+Sin ese cambio el navegador los seguiría pidiendo a Google.
+
+Para actualizar la versión: bajar los tres de la ruta nueva, repetir ese
+reemplazo, y subir el número de VERSION en sw.js.
+
+# jsqr.js
+
+VERSION 1.4.0, bajado de node_modules/jsqr (https://github.com/cozmo/jsQR),
+licencia Apache-2.0.
+
+Es el que lee los QR de la cámara del Bro. Está acá por el mismo motivo que el
+SDK: el depósito es justo el lugar donde no hay señal.
+
+Lo único que se le tocó: un comentario arriba y, abajo de todo, una línea
+(`export default self.jsQR;`) para poder importarlo como módulo en vez de
+leerlo de una variable global.
+
+Los códigos de barras de producto (EAN, DUN-14) NO los lee jsQR: los lee el
+navegador con BarcodeDetector, que está en el Chrome de Android, que es el
+celular que usa un Bro. Donde no esté, el código se escribe o se dispara con
+una pistola, que tipea igual que un teclado.

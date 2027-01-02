@@ -1,0 +1,79 @@
+/* Las paletas. Ninguna otra hoja ni pantalla escribe un color a mano:
+   todo pide las variables de acá. Cambiar de ambiente cambia la plataforma
+   entera, no sólo una foto.
+
+   Dos mundos, y a propósito:
+
+   - `base` es la del ADMIN, la de la PC del que dirige la operación: carbón y
+     naranja, la marca de Bro°, siempre la misma. El que administra no elige
+     ambiente: quiere la misma pantalla todos los días.
+   - Los cinco ambientes son del BRO, y los elige él en su celular. Es su
+     herramienta de ocho horas: que la sienta suya no es un adorno, es lo que
+     hace que la abra sin que se lo pidan. Vienen de la Bro° anterior, con las
+     mismas fotos. */
+
+:root,
+[data-tema='base'] {
+  --fondo: #12100D;
+  --superficie: #1B1814;
+  --superficie-alta: #221E19;
+  --borde: rgba(255, 238, 220, 0.10);
+  --borde-fuerte: rgba(255, 238, 220, 0.18);
+  --tinta: #FBF4EA;
+  --tinta-suave: #CFC4B6;
+  --tinta-tenue: #A2978A;
+  --acento: #E8671C;
+  --acento-claro: #FF9A52;
+  --sobre-acento: #190B02;   /* casi negro sobre el acento: en el depósito se
+                                mira con sol de frente y el blanco se lava */
+  --bien: #5FC08E;
+  --malo: #E8705A;
+  --velo: 18, 16, 13;        /* el fondo en crudo, para los degradés sobre foto */
+  --paisaje: url('../img/temas/conteo.webp');
+  --sombra: 0 18px 50px rgba(0, 0, 0, 0.45);
+}
+
+[data-tema='celeste'] {
+  --fondo: #0D1B2A; --superficie: #14283C; --superficie-alta: #183049;
+  --borde: rgba(214, 236, 255, 0.11); --borde-fuerte: rgba(214, 236, 255, 0.20);
+  --tinta: #F0F7FF; --tinta-suave: #C8DAEC; --tinta-tenue: #9FB8D0;
+  --acento: #E8A317; --acento-claro: #FFC94D; --sobre-acento: #15202E;
+  --bien: #52C08A; --malo: #FF7F6B; --velo: 13, 27, 42;
+  --paisaje: url('../img/temas/celeste.webp');
+}
+
+[data-tema='costa'] {
+  --fondo: #1A1320; --superficie: #221A28; --superficie-alta: #251D2C;
+  --borde: rgba(255, 226, 214, 0.11); --borde-fuerte: rgba(255, 226, 214, 0.20);
+  --tinta: #FFF4E8; --tinta-suave: #D3C2C9; --tinta-tenue: #BFADB8;
+  --acento: #EE6A1F; --acento-claro: #FFA468; --sobre-acento: #0E0E0E;
+  --bien: #5FC08E; --malo: #FF7F6B; --velo: 26, 19, 32;
+  --paisaje: url('../img/temas/costa.webp');
+}
+
+[data-tema='islas'] {
+  --fondo: #07191E; --superficie: #0D242A; --superficie-alta: #0F2A30;
+  --borde: rgba(214, 255, 250, 0.11); --borde-fuerte: rgba(214, 255, 250, 0.20);
+  --tinta: #EAFBF8; --tinta-suave: #B9D6D2; --tinta-tenue: #93B8B5;
+  --acento: #2FBFA8; --acento-claro: #6FE0CC; --sobre-acento: #04201C;
+  --bien: #6FE0CC; --malo: #FF8A72; --velo: 7, 25, 30;
+  --paisaje: url('../img/temas/islas.webp');
+}
+
+[data-tema='california'] {
+  --fondo: #1C0D18; --superficie: #26121F; --superficie-alta: #2A1524;
+  --borde: rgba(255, 220, 214, 0.11); --borde-fuerte: rgba(255, 220, 214, 0.20);
+  --tinta: #FFF0E6; --tinta-suave: #E0C2C6; --tinta-tenue: #C4A3AE;
+  --acento: #FF7A4D; --acento-claro: #FFA37A; --sobre-acento: #2B0F1E;
+  --bien: #5FC08E; --malo: #FF6B6B; --velo: 28, 13, 24;
+  --paisaje: url('../img/temas/california.webp');
+}
+
+[data-tema='noche'] {
+  --fondo: #0A0614; --superficie: #120B1F; --superficie-alta: #150E24;
+  --borde: rgba(230, 220, 255, 0.11); --borde-fuerte: rgba(230, 220, 255, 0.20);
+  --tinta: #F3EEFF; --tinta-suave: #CFC4E6; --tinta-tenue: #A496C4;
+  --acento: #B59CE8; --acento-claro: #D3C2FF; --sobre-acento: #140A24;
+  --bien: #7FE0B0; --malo: #FF8A8A; --velo: 10, 6, 20;
+  --paisaje: url('../img/temas/noche.webp');
+}

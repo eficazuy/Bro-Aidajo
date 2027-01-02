@@ -1,0 +1,11 @@
+# Que los .js se sirvan como módulos y que el service worker no se cachee viejo.
+AddType application/javascript .js
+AddType application/manifest+json .webmanifest
+
+# El `Header` envuelto, porque si el servidor no tiene mod_headers prendido la
+# directiva suelta no da un aviso: tira error 500 y el sitio entero no abre.
+<IfModule mod_headers.c>
+  <FilesMatch "sw\.js$">
+    Header set Cache-Control "no-cache, no-store, must-revalidate"
+  </FilesMatch>
+</IfModule>

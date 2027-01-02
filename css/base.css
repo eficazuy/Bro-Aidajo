@@ -1,0 +1,1230 @@
+/* Estructura compartida por el tablero del admin y el terminal del Bro.
+   Nada de tablas: listas con aire, una acción principal por pantalla,
+   tipografía grande y números que se leen con sol y con guantes. */
+
+/* LAS TIPOGRAFÍAS VIVEN ACÁ, no en un CDN. Una fuente que un día no carga, no
+   carga justo el día que el encargado está dando un alta en el fondo del
+   depósito, y la plataforma entera se ve prestada. Son dos archivos, 57 KB. */
+@font-face {
+  font-family: 'Outfit';
+  src: url('../fonts/outfit.woff2') format('woff2');
+  font-weight: 100 900; font-style: normal; font-display: swap;
+}
+@font-face {
+  font-family: 'Manrope';
+  src: url('../fonts/manrope.woff2') format('woff2');
+  font-weight: 200 800; font-style: normal; font-display: swap;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html, body { height: 100%; }
+/* El color va en el html y no en el body: si lo lleva el body, el navegador
+   lo sube al lienzo y tapa la foto que va detrás de todo. */
+html { background: var(--fondo); }
+
+body {
+  margin: 0;
+  background: transparent;
+  color: var(--tinta);
+  font-family: 'Manrope', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-size: 17px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+}
+
+h1, h2, h3 { margin: 0; font-family: 'Outfit', system-ui, sans-serif; font-weight: 700; letter-spacing: -0.035em; }
+h1 { font-size: clamp(28px, 4vw, 40px); font-weight: 800; }
+h2 { font-size: 22px; }
+h3 { font-size: 18px; }
+p { margin: 0; }
+
+/* ------------------------------------------------------------------ marca */
+.marca {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-size: 26px;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+.marca i { font-style: normal; color: var(--acento); }
+
+/* ---------------------------------------------------------------- lienzos */
+.centro {
+  min-height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+}
+
+.hoja {
+  width: 100%;
+  max-width: 420px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 26px;
+  padding: 32px 28px;
+  box-shadow: var(--sombra);
+}
+
+.pagina {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 28px 24px 80px;
+}
+
+.barra {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 18px 24px;
+  border-bottom: 1px solid var(--borde);
+  position: sticky;
+  top: 0;
+  background: color-mix(in srgb, var(--fondo) 88%, transparent);
+  backdrop-filter: blur(14px);
+  z-index: 20;
+}
+.barra .crece { flex: 0 0 8px; }
+
+/* Una fila de acciones secundarias, para que el detalle no sea una torre de
+   botones iguales donde el importante no se distingue de los otros cinco. */
+.acciones-chicas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.acciones-chicas .boton { flex: 1 1 auto; min-height: 44px; padding: 0 14px; font-size: 15px; }
+
+/* ---------------------------------------------------------------- tarjetas */
+.tarjeta {
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 24px;
+  padding: 24px;
+}
+
+.tarjetas {
+  display: grid;
+  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+/* ------------------------------------------------------------------- lista */
+/* Esto reemplaza a la tabla. Cada renglón es una ficha tocable, no una fila. */
+.lista { display: grid; gap: 12px; }
+
+.renglon {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 20px;
+  padding: 18px 20px;
+  text-align: left;
+  width: 100%;
+  color: inherit;
+  font: inherit;
+  cursor: default;
+}
+.renglon.tocable { cursor: pointer; transition: border-color 0.15s, transform 0.15s; }
+.renglon.tocable:hover { border-color: var(--borde-fuerte); transform: translateY(-1px); }
+.renglon .crece { flex: 1; min-width: 0; }
+.renglon .nombre { font-size: 19px; font-weight: 600; }
+.renglon .al-pie { color: var(--tinta-suave); font-size: 15px; }
+
+.numero {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 56px;
+  height: 56px;
+  padding: 0 10px;
+  border-radius: 18px;
+  background: var(--superficie-alta);
+  border: 1px solid var(--borde);
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--tinta-suave);
+  letter-spacing: -0.02em;
+}
+.numero.propio { background: var(--acento); color: var(--sobre-acento); border-color: transparent; }
+
+/* ----------------------------------------------------------------- campos */
+.campo { display: grid; gap: 8px; margin-bottom: 18px; }
+.campo span { font-size: 15px; color: var(--tinta-suave); }
+.campo input {
+  background: var(--superficie-alta);
+  border: 1px solid var(--borde);
+  border-radius: 16px;
+  padding: 16px 18px;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 18px;
+}
+.campo input:focus {
+  outline: none;
+  border-color: var(--acento);
+}
+
+/* ---------------------------------------------------------------- botones */
+.boton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 54px;
+  padding: 0 26px;
+  border: 0;
+  border-radius: 999px;          /* píldora, nada de formas cúbicas */
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.boton:disabled { opacity: 0.45; cursor: default; }
+.boton.ancho { width: 100%; }
+.boton.callado {
+  background: transparent;
+  color: var(--tinta-suave);
+  border: 1px solid var(--borde);
+}
+.boton.callado:hover { color: var(--tinta); border-color: var(--borde-fuerte); }
+/* Lo que borra se ve distinto de lo que guarda, y queda abajo de todo: un
+   botón de borrar al lado del de guardar se toca sin querer. */
+.boton.peligro { color: var(--malo); }
+.boton.peligro:hover { color: var(--malo); border-color: var(--malo); }
+
+/* ------------------------------------------------------------------ avisos */
+.aviso {
+  border-radius: 18px;
+  padding: 16px 18px;
+  font-size: 16px;
+  border: 1px solid var(--borde);
+  background: var(--superficie-alta);
+  color: var(--tinta-suave);
+}
+.aviso.malo { border-color: var(--malo); color: var(--malo); }
+.aviso.bien { border-color: var(--bien); color: var(--bien); }
+
+.al-margen { color: var(--tinta-tenue); font-size: 14px; }
+/* Lo que la plataforma entendió del número que se está escribiendo. Va pegado
+   al campo, en chico, y no grita: sólo tiene que estar. */
+.lo-entendido { margin: 6px 0 0; min-height: 18px; }
+.bajada { color: var(--tinta-suave); margin: 10px 0 28px; max-width: 52ch; }
+
+/* ---------------------------------------------------------------- el QR */
+.qr-hoja { text-align: center; }
+.qr-marco {
+  display: inline-block;
+  background: #fff;             /* un QR se lee sobre blanco y punto */
+  padding: 14px;
+  border-radius: 20px;
+  line-height: 0;
+}
+.qr-marco canvas { width: min(320px, 70vw); height: auto; image-rendering: pixelated; }
+
+/* -------------------------------------------------- la barra de actualización */
+.version-nueva {
+  position: fixed;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  background: var(--acento);
+  color: var(--sobre-acento);
+  font-weight: 600;
+  z-index: 100;
+}
+.version-nueva button {
+  margin-left: auto;
+  border: 0;
+  border-radius: 999px;
+  padding: 10px 18px;
+  background: var(--sobre-acento);
+  color: var(--acento);
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+[hidden] { display: none !important; }
+
+/* ------------------------------------------------------- la navegación */
+.nav {
+  display: flex;
+  gap: 6px;
+  margin-left: 34px;
+  /* Que la barra le deje a la navegación todo el lugar que sobra, y que la
+     navegación se achique en vez de empujar al nombre y a Salir fuera de la
+     pantalla. */
+  flex: 1 1 auto;
+  min-width: 0;
+  /* Doce pantallas no entran a lo ancho de una laptop, y partidas en dos
+     renglones la barra crece y empuja todo. Se corren de costado. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.nav::-webkit-scrollbar { display: none; }
+.nav button { white-space: nowrap; }
+.nav button {
+  appearance: none;
+  background: none;
+  border: 0;
+  color: var(--tinta-suave);
+  font: inherit;
+  font-weight: 600;
+  padding: 10px 16px;
+  border-radius: 999px;
+  cursor: pointer;
+  transition: color .15s, background .15s;
+}
+.nav button:hover { color: var(--tinta); }
+.nav button[aria-current='true'] {
+  color: var(--tinta);
+  background: var(--superficie);
+}
+
+/* ------------------------------------- títulos con acciones al costado */
+.titulo-con-acciones {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+}
+.titulo-con-acciones > div:first-child { flex: 1 1 320px; min-width: 0; }
+.titulo-con-acciones .bajada { max-width: 46ch; margin-bottom: 0; }
+.acciones { display: flex; gap: 10px; flex-wrap: wrap; padding-top: 6px; flex-shrink: 0; }
+
+/* --------------------------------------------------------- el buscador */
+.buscador {
+  display: block;
+  margin: 22px 0 18px;
+  max-width: 560px;
+  position: relative;
+}
+/* La lupa es un dibujo escrito acá, no un archivo: un ícono que un día no
+   carga deja un buscador que no se entiende. */
+:root {
+  --lupa: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='11' cy='11' r='7'/%3E%3Cpath d='M20 20l-3.6-3.6'/%3E%3C/svg%3E");
+}
+/* La lupa es un dibujo, no una imagen: una caja vacía de ancho completo no
+   decía que se podía escribir ahí. */
+.buscador::before {
+  content: '';
+  position: absolute; left: 16px; top: 50%; width: 17px; height: 17px;
+  transform: translateY(-50%); pointer-events: none; opacity: .5;
+  background: currentColor;
+  -webkit-mask: var(--lupa) center/contain no-repeat;
+  mask: var(--lupa) center/contain no-repeat;
+}
+.buscador input {
+  width: 100%;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 14px;
+  padding: 13px 18px 13px 44px;
+  color: var(--tinta);
+  font: inherit;
+  font-size: 15.5px;
+}
+.buscador input:focus {
+  outline: none;
+  border-color: var(--acento);
+}
+
+/* ------------------------------------------------- las cifras de arriba */
+.tarjetas { display: flex; gap: 14px; flex-wrap: wrap; }
+.tarjeta.cifra {
+  flex: 1 1 140px;
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.cifra .dato { font-size: 30px; font-weight: 700; letter-spacing: -.02em; }
+/* Una cifra que pide que la mires: diferencias de un control, stock en cero. */
+.cifra .dato.cuidado { color: var(--acento); }
+.cifra .rotulo { color: var(--tinta-suave); font-size: 14px; }
+/* El "de": 48 huecos DE 120. El total va chico porque el que mira quiere el
+   primero; el segundo es la referencia, no el dato. */
+.cifra .dato .de { font-size: 18px; font-weight: 600; color: var(--tinta-tenue); }
+
+/* Dos columnas que a los 900 pierden la gracia y se vuelven una: el encargado
+   mira el tablero en la computadora, pero a veces desde el celular en el piso. */
+.dos-columnas {
+  display: grid;
+  gap: 28px;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+}
+.dos-columnas h2 { font-size: 17px; margin: 0 0 14px; }
+@media (max-width: 900px) { .dos-columnas { grid-template-columns: 1fr; } }
+
+/* ---------------------------------------- un renglón que se puede tocar */
+.renglon.tocable {
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+  border: 1px solid transparent;
+}
+.renglon.tocable:hover {
+  border-color: var(--borde);
+  background: var(--superficie-alta);
+}
+
+/* ----------------------------------------------- dos campos en una fila */
+.dos { display: flex; gap: 14px; }
+.dos .campo { flex: 1; }
+@media (max-width: 560px) { .dos { flex-direction: column; gap: 0; } }
+
+/* -------------------------------------- lo que entendí de una planilla */
+ul.lectura { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+ul.lectura li {
+  color: var(--tinta-suave);
+  font-size: 15px;
+  padding-left: 14px;
+  border-left: 2px solid var(--borde);
+}
+ul.lectura strong { color: var(--tinta); font-weight: 600; }
+
+/* El botón de elegir archivo lo escribe el navegador, en inglés y a su manera:
+   se esconde el de verdad y se muestra éste, que sí habla como la plataforma. */
+.elegir {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  background: var(--fondo);
+  border: 1px dashed var(--borde);
+  border-radius: 14px;
+  padding: 16px 18px;
+  cursor: pointer;
+  transition: border-color .15s;
+}
+.elegir:hover { border-color: var(--acento); }
+.elegir strong {
+  background: var(--superficie-alta);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font-size: 15px;
+  white-space: nowrap;
+}
+.elegir em {
+  font-style: normal;
+  color: var(--tinta-tenue);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+code {
+  background: var(--superficie);
+  border-radius: 6px;
+  padding: 2px 7px;
+  font-size: .92em;
+}
+
+/* ---------------------------------------- las posiciones de un producto */
+.renglon.abierto { align-items: flex-start; }
+.renglon.abierto .numero { margin-top: 2px; }
+.donde { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+.chip {
+  appearance: none;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 999px;
+  color: var(--tinta-suave);
+  font: inherit;
+  font-size: 14px;
+  padding: 8px 14px;
+  cursor: pointer;
+  transition: border-color .15s, color .15s;
+}
+.chip:hover { border-color: var(--acento); color: var(--tinta); }
+.chip strong { color: var(--tinta); font-weight: 700; }
+
+/* Los motivos del ajuste se contestan de un toque, con guantes y de parado. */
+.motivos { display: flex; gap: 8px; flex-wrap: wrap; margin: -4px 0 4px; }
+.motivos .chip { padding: 12px 18px; font-size: 15px; }
+.motivos .chip.elegido {
+  background: var(--acento);
+  border-color: var(--acento);
+  color: var(--sobre-acento);
+  font-weight: 600;
+}
+
+/* Un número que pide que lo miren, sin gritar. */
+.numero.cuidado { color: var(--acento); border-color: var(--acento); }
+
+select, input[type='date'] {
+  width: 100%;
+  background: var(--fondo);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: 14px 16px;
+  color: var(--tinta);
+  font: inherit;
+}
+/* La flecha del select la dibuja cada navegador a su manera, y la de Chrome
+   en Windows rompe la línea de todo lo demás. Esta es nuestra. */
+select {
+  appearance: none; -webkit-appearance: none;
+  padding-right: 40px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23999' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 14px center;
+  background-size: 17px;
+}
+select:focus, input[type='date']:focus { outline: none; border-color: var(--acento); }
+
+/* La cruz que cierra el panel del costado. Sin ella, lo único que lo saca es
+   abrir otra cosa, y el que lo abrió por error queda con el panel puesto. */
+.al-costado .hoja { position: relative; }
+.cerrar-costado {
+  position: absolute; top: 14px; right: 14px; width: 34px; height: 34px;
+  border-radius: 50%; border: 1px solid var(--borde); background: var(--fondo);
+  color: var(--tinta-suave); font-size: 17px; line-height: 1; cursor: pointer;
+}
+.cerrar-costado:hover { color: var(--tinta); border-color: var(--acento); }
+.al-costado .hoja > h2:first-child { padding-right: 44px; }
+
+/* ------------------------------------------------- la etiqueta del pallet */
+.etiqueta h2 { margin-bottom: 14px; }
+@media print {
+  /* Lo único que se imprime es la etiqueta: el resto de la pantalla estorba. */
+  body > *:not(.centro) { display: none !important; }
+  .centro { position: static !important; background: #fff !important; backdrop-filter: none !important; }
+  .hoja { box-shadow: none !important; border: 0 !important; background: #fff !important; }
+  .etiqueta, .etiqueta h2, .etiqueta p { color: #000 !important; }
+  .qr-marco { background: #fff !important; border: 0 !important; }
+  .boton { display: none !important; }
+}
+
+/* ---- Varias cosas para marcar, como las zonas de un inventario.
+   Tildes grandes y con aire: esto se toca también en un celular. ---- */
+.tildes { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
+.tilde {
+  display: inline-flex; align-items: center; gap: 9px;
+  padding: 10px 14px; border-radius: 999px;
+  border: 1px solid var(--borde); background: var(--superficie-alta);
+  color: var(--tinta); cursor: pointer; user-select: none;
+}
+.tilde:hover { border-color: var(--acento); }
+.tilde input { width: 18px; height: 18px; accent-color: var(--acento); }
+
+/* =======================================================================
+   EL TERMINAL DEL BRO
+   Un celular, de parado, con guantes y a veces con sol de frente. Todo lo
+   que hay acá abajo sale de eso: nada de 44 px de alto, nada de letra de
+   15, y la acción principal siempre a la altura del pulgar.
+   ======================================================================= */
+
+.barra-bro {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: calc(14px + env(safe-area-inset-top)) 18px 14px;
+  border-bottom: 1px solid var(--borde);
+  background: var(--superficie);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+}
+.barra-bro .crece { flex: 1; min-width: 0; display: grid; }
+.barra-bro strong { font-size: 19px; font-weight: 700; line-height: 1.2; }
+.barra-bro .al-pie { color: var(--tinta-suave); font-size: 14px; }
+.barra-bro i { font-style: normal; color: var(--acento); }
+
+.pagina-bro { padding: 20px 18px calc(28px + env(safe-area-inset-bottom)); }
+
+/* El botón que se toca cien veces por turno. */
+.boton.gigante {
+  width: 100%;
+  min-height: 132px;
+  font-size: 26px;
+  flex-direction: column;
+  gap: 12px;
+  border-radius: 28px;
+}
+.boton.chico { min-height: 44px; padding: 0 16px; font-size: 15px; }
+.boton.chico.encendido { background: var(--acento); color: var(--sobre-acento); border-color: transparent; }
+
+.icono-camara {
+  width: 42px; height: 32px;
+  border: 3px solid currentColor;
+  border-radius: 10px;
+  position: relative;
+}
+.icono-camara::before {
+  content: ''; position: absolute; inset: 7px;
+  border: 3px solid currentColor; border-radius: 50%;
+}
+.icono-camara::after {
+  content: ''; position: absolute; top: -9px; left: 10px;
+  width: 16px; height: 6px;
+  background: currentColor; border-radius: 3px 3px 0 0;
+}
+
+.buscador.grande { max-width: none; }
+.buscador.grande input { font-size: 19px; padding: 18px 20px 18px 50px; }
+.buscador.grande::before { left: 19px; width: 20px; height: 20px; }
+
+.teclas { display: grid; gap: 12px; margin-top: 22px; }
+.tecla {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  border-radius: 20px;
+  padding: 20px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.tecla strong { font-size: 21px; font-weight: 700; }
+.tecla span { color: var(--tinta-suave); font-size: 15px; }
+
+/* ------------------------------------------------------------- el visor */
+.visor {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  max-height: 58vh;
+  border-radius: 24px;
+  overflow: hidden;
+  background: #000;
+  border: 1px solid var(--borde);
+}
+.visor video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* La mira no adorna: le dice al Bro dónde poner la etiqueta para que entre
+   entera en el cuadro, que es la mitad de los escaneos que no salen. */
+.mira {
+  position: absolute;
+  inset: 18% 14%;
+  border: 3px solid var(--acento);
+  border-radius: 18px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.38);
+}
+
+/* En un celular la hoja no flota: ocupa la pantalla, que es lo único que hay. */
+@media (max-width: 560px) {
+  .centro { padding: 0; align-items: stretch; }
+  .hoja {
+    border-radius: 0;
+    min-height: 100%;
+    width: 100%;
+    max-width: none;
+    padding: calc(22px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom));
+  }
+  .renglon { padding: 16px; gap: 14px; }
+  .numero { min-width: 52px; height: 52px; }
+}
+
+/* ------------------------------- la lista y el detalle, uno al lado del otro */
+/*
+   LA PANTALLA SE PARTE EN DOS SÓLO MIENTRAS HAY ALGO AL COSTADO.
+   Antes la clase sola bastaba, y ahí estaba la falla: al guardar, la pantalla
+   se volvía a dibujar entera y la clase quedaba puesta sin panel abajo, así
+   que el buscador se iba a una columna y la lista a la otra. Quedaba una
+   pantalla rota, con media página vacía al costado, y la única salida era
+   recargar. Ahora la condición es que el costado tenga una hoja adentro: si no
+   la tiene, la pantalla vuelve sola a ser una sola columna. */
+.con-costado:not(:has(> .al-costado > .hoja)) { display: block; }
+.con-costado {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
+  gap: 28px;
+  align-items: start;
+}
+/* El costado se queda quieto mientras la lista se desplaza, y si el detalle
+   es largo se desplaza ADENTRO: si no, el título del que estás mirando se va
+   para arriba y quedás viendo campos sueltos sin saber de qué son. */
+.con-costado > .al-costado {
+  position: sticky;
+  top: 88px;
+  max-height: calc(100vh - 108px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+/* Adentro del costado la hoja no flota: es una columna más de la pantalla. */
+.con-costado > .al-costado .hoja { margin: 0; max-width: none; }
+@media (max-width: 1099px) {
+  .con-costado { display: block; }
+}
+
+/* ========================================================================
+   LA PORTADA, Y EL TURNO CON CARA
+   ========================================================================
+   La app abre con una foto, el logotipo y una frase. No es decoración: es lo
+   primero que ve alguien que todavía no sabe qué es esto, y le dice de qué se
+   trata antes de pedirle nada. Después elige su ambiente y entra al turno.
+   ===================================================================== */
+
+.portada {
+  position: relative;
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+  padding: calc(26px + env(safe-area-inset-top)) 22px calc(26px + env(safe-area-inset-bottom));
+  overflow: hidden;
+}
+.portada .foto {
+  position: absolute; inset: 0;
+  background: var(--paisaje) center/cover no-repeat;
+}
+.portada .velo {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg,
+    rgba(var(--velo), .30) 0%, rgba(var(--velo), .60) 44%, rgba(var(--velo), .97) 86%, var(--fondo) 100%);
+}
+.portada > * { position: relative; }
+.firma-sofisticado {
+  font-size: 11.5px; font-weight: 700; letter-spacing: .26em; text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+.portada .centro-portada { margin-top: auto; }
+.logotipo {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-weight: 800; font-size: 62px; line-height: .95; letter-spacing: -.05em;
+}
+.logotipo i { font-style: normal; color: var(--acento); }
+.logotipo small {
+  display: block; font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 12px;
+  letter-spacing: .3em; text-transform: uppercase; color: var(--tinta-suave); margin-top: 12px;
+}
+.frase {
+  font-family: 'Outfit', system-ui, sans-serif;
+  font-weight: 500; font-size: 20px; line-height: 1.32; letter-spacing: -.02em;
+  margin-top: 16px; color: var(--tinta-suave);
+}
+.ambientes { display: flex; gap: 8px; margin: 24px 0 16px; }
+.ambiente {
+  flex: 1; height: 58px; border-radius: 15px; overflow: hidden; position: relative;
+  border: 2px solid transparent; background: var(--superficie); padding: 0; cursor: pointer;
+}
+.ambiente[aria-pressed='true'] { border-color: var(--acento); }
+.ambiente img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ambiente span {
+  position: absolute; left: 0; right: 0; bottom: 0; font-size: 10px; font-weight: 700;
+  text-align: center; padding: 9px 0 3px; color: #fff;
+  background: linear-gradient(180deg, transparent, rgba(0, 0, 0, .78));
+}
+.accesos { display: flex; gap: 8px; margin-top: 12px; }
+.accesos button {
+  flex: 1; height: 44px; border-radius: 999px; background: transparent;
+  border: 1px solid var(--borde-fuerte); color: var(--tinta); font: inherit;
+  font-size: 14px; font-weight: 600; cursor: pointer;
+}
+
+/* --------------------------------------------- el encabezado del turno */
+.tapa-bro { position: relative; overflow: hidden; }
+.tapa-bro .foto { position: absolute; inset: 0; background: var(--paisaje) center/cover no-repeat; }
+.tapa-bro .velo {
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(var(--velo), .40) 0%, rgba(var(--velo), .62) 46%, var(--fondo) 100%);
+}
+.tapa-bro .adentro {
+  position: relative;
+  padding: calc(18px + env(safe-area-inset-top)) 18px 18px;
+  min-height: 186px; display: flex; flex-direction: column;
+}
+.tapa-bro .fila1 { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chapa {
+  display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 6px;
+  border-radius: 999px; background: rgba(var(--velo), .52); backdrop-filter: blur(6px);
+  border: 0; color: inherit; font: inherit; cursor: pointer;
+  /* Es un botón del celular -abre la portada-, así que se toca con guantes:
+     48 px es el mínimo con el que un dedo grueso le pega a la primera. */
+  min-height: 48px;
+}
+.chapa .numero { width: 34px; height: 34px; font-size: 15px; }
+.chapa span { font-size: 13.5px; font-weight: 700; }
+.reloj {
+  text-align: right; padding: 6px 13px; border-radius: 999px;
+  background: rgba(var(--velo), .52); backdrop-filter: blur(6px);
+}
+.reloj b {
+  display: block; font-family: 'Outfit', sans-serif; font-weight: 700;
+  font-size: 19px; letter-spacing: -.03em; line-height: 1.05;
+}
+.reloj span { font-size: 11px; color: var(--tinta-suave); }
+.saludo { margin-top: auto; }
+.saludo h1 { font-size: 30px; line-height: 1.05; }
+.saludo p { margin: 7px 0 0; font-size: 14px; color: var(--tinta-suave); }
+
+/* ------------------------------------------------------------ lo primero */
+.lo-primero {
+  background: linear-gradient(135deg, var(--superficie-alta), var(--superficie));
+  border: 1px solid color-mix(in srgb, var(--acento) 40%, transparent);
+  border-radius: 26px; padding: 18px 19px 19px; margin-top: -8px;
+}
+/* El rotulito naranja es de las tarjetas nuevas (lo primero, el recreo). No
+   puede ser `.rotulo` a secas: esa clase ya la usaban las cifras del tablero y
+   les pisaba el pie de cada número. */
+.lo-primero .rotulo,
+.tarjeta-recreo .rotulo {
+  font-size: 11px; font-weight: 800; letter-spacing: .15em;
+  text-transform: uppercase; color: var(--acento);
+}
+.lo-primero h2 { font-size: 22px; margin-top: 9px; line-height: 1.15; }
+.lo-primero .dato { font-size: 14px; color: var(--tinta-suave); margin-top: 8px; }
+
+/* los cuatro caminos, de a dos, para tocar con guantes */
+.teclas.de-a-dos { grid-template-columns: 1fr 1fr; gap: 10px; }
+.teclas.de-a-dos .tecla { display: block; text-align: left; padding: 15px; }
+.teclas.de-a-dos .tecla strong { display: block; font-size: 16.5px; margin-top: 10px; }
+.teclas.de-a-dos .tecla span { font-size: 12.5px; line-height: 1.3; display: block; margin-top: 2px; }
+.teclas.de-a-dos .tecla svg { width: 26px; height: 26px; stroke: var(--acento-claro); fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+.ayuda {
+  margin-top: 13px; background: var(--superficie); border: 1px dashed var(--borde-fuerte);
+  border-radius: 22px; padding: 15px 17px; display: flex; gap: 13px; align-items: center;
+  width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer;
+}
+.ayuda .i {
+  width: 38px; height: 38px; border-radius: 999px; background: var(--superficie-alta);
+  display: grid; place-items: center; font-family: 'Outfit', sans-serif; font-weight: 800;
+  color: var(--acento-claro); font-size: 19px; flex-shrink: 0;
+}
+.ayuda b { font-size: 15px; } .ayuda small { display: block; font-size: 12.5px; color: var(--tinta-suave); margin-top: 2px; }
+
+/* ------------------------------------------------------ la barra de abajo */
+.barra-abajo {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; display: flex;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom));
+  background: color-mix(in srgb, var(--fondo) 92%, transparent);
+  backdrop-filter: blur(14px); border-top: 1px solid var(--borde);
+}
+.barra-abajo button {
+  flex: 1; background: none; border: 0; color: var(--tinta-tenue); font: inherit;
+  font-size: 11.5px; font-weight: 600; padding: 6px 0; cursor: pointer;
+}
+.barra-abajo button[aria-current='true'] { color: var(--acento-claro); }
+.barra-abajo svg { width: 23px; height: 23px; stroke: currentColor; fill: none; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; display: block; margin: 0 auto 4px; }
+.barra-abajo .disco { width: 23px; height: 23px; border-radius: 999px; border: 2px solid currentColor; display: grid; place-items: center; margin: 0 auto 4px; }
+.barra-abajo .disco i { width: 6px; height: 6px; border-radius: 999px; background: currentColor; }
+/* Con barra abajo, la página necesita lugar para que el último botón no quede
+   debajo de ella. */
+.con-barra-abajo { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+
+/* ------------------------------------------------------------- el recreo */
+.tarjeta-recreo {
+  background: var(--superficie); border: 1px solid var(--borde);
+  border-radius: 24px; padding: 16px 17px; margin-bottom: 12px;
+}
+.tarjeta-recreo .rotulo { margin-bottom: 11px; }
+.radio { display: flex; align-items: center; gap: 13px; }
+.radio .crece { flex: 1; min-width: 0; display: grid; }
+.radio strong { font-family: 'Outfit', sans-serif; font-size: 18px; font-weight: 700; }
+.disco-grande {
+  width: 58px; height: 58px; border-radius: 999px; flex-shrink: 0;
+  background: radial-gradient(circle at 50% 50%, var(--superficie-alta) 18%, var(--fondo) 20%, var(--superficie-alta) 70%);
+  border: 2px solid color-mix(in srgb, var(--acento) 50%, transparent);
+  display: grid; place-items: center;
+}
+.disco-grande i { width: 15px; height: 15px; border-radius: 999px; background: var(--acento); }
+.disco-grande.girando { animation: gira 3.4s linear infinite; }
+@keyframes gira { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .disco-grande.girando { animation: none; } }
+.redondo {
+  width: 48px; height: 48px; border-radius: 999px; flex-shrink: 0; cursor: pointer;
+  background: var(--acento); color: var(--sobre-acento); border: 0;
+  display: grid; place-items: center;
+}
+.chips { display: flex; gap: 7px; flex-wrap: wrap; margin-top: 13px; }
+.chip {
+  padding: 8px 13px; border-radius: 999px; background: var(--superficie-alta);
+  border: 1px solid var(--borde); font: inherit; font-size: 12.5px; color: var(--tinta-suave); cursor: pointer;
+}
+.chip.viva {
+  background: color-mix(in srgb, var(--acento) 18%, transparent);
+  border-color: color-mix(in srgb, var(--acento) 50%, transparent);
+  color: var(--acento-claro); font-weight: 700;
+}
+.partido { display: flex; align-items: center; gap: 10px; padding: 11px 0; border-bottom: 1px solid var(--borde); }
+.partido:last-child { border: 0; padding-bottom: 0; }
+.partido .equipo { flex: 1; font-size: 14.5px; font-weight: 600; }
+.partido .equipo.v { text-align: right; }
+.marcador {
+  font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 17px;
+  background: var(--superficie-alta); border-radius: 10px; padding: 5px 11px;
+}
+.marcador.pre { font-family: inherit; font-weight: 600; font-size: 12.5px; color: var(--tinta-tenue); background: none; }
+.noticia { display: block; padding: 11px 0; border-bottom: 1px solid var(--borde); text-decoration: none; color: inherit; }
+.noticia:last-child { border: 0; padding-bottom: 0; }
+.noticia strong { display: block; font-size: 14.5px; line-height: 1.3; }
+.noticia span { display: block; font-size: 12.5px; color: var(--tinta-suave); margin-top: 4px; line-height: 1.35; }
+.f1-proxima { display: flex; align-items: center; gap: 13px; }
+.f1-proxima .ronda { font-family: 'Outfit', sans-serif; font-weight: 800; font-size: 28px; color: var(--acento-claro); }
+.f1-proxima strong { display: block; font-family: 'Outfit', sans-serif; font-size: 17px; font-weight: 700; }
+.tabla-f1 { margin-top: 12px; }
+.puesto { display: flex; align-items: center; gap: 10px; padding: 7px 0; font-size: 14px; }
+.puesto .p { width: 22px; font-family: 'Outfit', sans-serif; font-weight: 800; color: var(--tinta-tenue); }
+.puesto .n { flex: 1; font-weight: 600; }
+.puesto .pt { font-family: 'Outfit', sans-serif; font-weight: 700; }
+.barra-bro .reloj { background: none; backdrop-filter: none; padding: 0; }
+
+/* Cuando arriba hay una tarea esperando, la cámara sigue siendo la puerta pero
+   no tiene que gritar más fuerte que el trabajo que hay que hacer: se achica,
+   sin bajar de lo que una mano con guante toca sin apuntar. */
+.pagina-bro .lo-primero + .boton.gigante { min-height: 108px; font-size: 22px; gap: 8px; }
+.radio .al-pie { font-size: 12.5px; color: var(--tinta-tenue); line-height: 1.25; }
+.radio strong { line-height: 1.2; }
+
+/* ========================================================================
+   EL TABLERO DEL ADMIN
+   ========================================================================
+   Misma familia que la app del Bro -las mismas tarjetas, las mismas
+   redondeces, las mismas fotos- con la densidad que una pantalla de PC
+   aguanta y un celular no, y con la navegación de costado, que es donde
+   entran doce pantallas sin empujar el trabajo para abajo.
+   ===================================================================== */
+
+/* ---------------------------------------------------- la puerta, con foto */
+.portada-pc { position: relative; min-height: 100vh; overflow: hidden; }
+.portada-pc .foto { position: absolute; inset: 0; background: var(--paisaje) 22% 40%/cover no-repeat; }
+.portada-pc .velo {
+  position: absolute; inset: 0;
+  background: linear-gradient(104deg, rgba(var(--velo), .97) 30%, rgba(var(--velo), .84) 58%, rgba(var(--velo), .58));
+}
+.portada-pc .adentro {
+  position: relative; min-height: 100vh; display: flex; flex-direction: column;
+  padding: 44px 52px; gap: 24px;
+}
+.portada-pc .centro-portada { margin-top: auto; max-width: 560px; }
+.portada-pc .logotipo { font-size: 78px; }
+.portada-pc .frase { font-size: 24px; margin-top: 22px; }
+.portada-pc .abajo {
+  margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between;
+  gap: 32px; flex-wrap: wrap;
+}
+.portada-pc .entrada {
+  width: 352px; max-width: 100%; margin: 0;
+  background: color-mix(in srgb, var(--superficie) 86%, transparent);
+  backdrop-filter: blur(16px);
+}
+@media (max-width: 760px) {
+  .portada-pc .adentro { padding: 28px 22px; }
+  .portada-pc .logotipo { font-size: 54px; }
+  .portada-pc .frase { font-size: 19px; }
+}
+
+/* ------------------------------------------------------------- el tablero */
+.tablero { display: grid; grid-template-columns: 234px minmax(0, 1fr); min-height: 100vh; }
+.costado {
+  display: flex; flex-direction: column; gap: 20px; padding: 24px 15px;
+  border-right: 1px solid var(--borde); position: sticky; top: 0; height: 100vh; overflow: auto;
+}
+.costado .marca { padding: 0 10px; font-size: 25px; line-height: 1; }
+.costado .marca small {
+  display: block; font-family: 'Manrope', sans-serif; font-weight: 700; font-size: 10.5px;
+  letter-spacing: .2em; text-transform: uppercase; color: var(--tinta-tenue); margin-top: 8px;
+}
+.costado .nav { display: flex; flex-direction: column; gap: 2px; margin: 0; overflow: visible; }
+.costado .nav button {
+  display: flex; align-items: center; gap: 11px; padding: 10px 12px; border-radius: 14px;
+  color: var(--tinta-suave); font-size: 15px; font-weight: 600; text-align: left; width: 100%;
+}
+.costado .nav button svg {
+  width: 19px; height: 19px; flex-shrink: 0; stroke: currentColor; fill: none;
+  stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
+}
+.costado .nav button[aria-current='true'] { background: var(--acento); color: var(--sobre-acento); }
+.costado .nav .grupo {
+  font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
+  color: var(--tinta-tenue); padding: 15px 12px 6px; font-weight: 800;
+}
+.costado .yo {
+  margin-top: auto; display: flex; align-items: center; gap: 10px;
+  padding: 9px; border-radius: 16px; background: var(--superficie);
+}
+.costado .yo .numero { min-width: 36px; height: 36px; font-size: 15px; }
+.costado .yo strong { font-size: 14px; }
+.costado .yo .al-pie { font-size: 12px; color: var(--tinta-tenue); }
+.lo-de-trabajar { display: flex; flex-direction: column; min-width: 0; }
+.lo-de-trabajar .pagina { flex: 1; }
+.pie {
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  padding: 16px 32px 20px; margin-top: 24px; border-top: 1px solid var(--borde);
+  color: var(--tinta-tenue); font-size: 12.5px;
+}
+.pie strong { font-family: 'Outfit', sans-serif; color: var(--tinta-suave); font-size: 13.5px; }
+.pie i { font-style: normal; color: var(--acento); }
+.pie .reloj { display: flex; align-items: baseline; gap: 8px; background: none; padding: 0; }
+.pie .reloj b { font-family: 'Outfit', sans-serif; font-size: 15px; color: var(--tinta-suave); }
+
+/* En una pantalla angosta la columna se acuesta y queda arriba, como antes. */
+@media (max-width: 900px) {
+  .tablero { display: block; }
+  .costado { position: static; height: auto; flex-direction: row; align-items: center;
+    border-right: 0; border-bottom: 1px solid var(--borde); overflow-x: auto; }
+  .costado .nav { flex-direction: row; }
+  .costado .nav .grupo { display: none; }
+  .costado .nav button span { white-space: nowrap; }
+  .costado .yo { margin-top: 0; margin-left: auto; }
+}
+.costado .yo .crece { display: grid; min-width: 0; }
+.costado .yo .crece strong, .costado .yo .crece .al-pie { display: block; }
+.costado .yo .boton.chico { flex-shrink: 0; padding: 0 12px; min-height: 36px; font-size: 13px; }
+
+
+/* ---------------------------------------- la foto detrás de todo el admin */
+.fondo { position: fixed; inset: 0; z-index: 0; pointer-events: none; }
+.fondo .capa {
+  position: absolute; inset: 0; opacity: 0; filter: saturate(.85) contrast(1.05);
+  /* Las fotos son verticales, de la app. En una pantalla ancha hay que
+     mirarlas un poco más arriba del centro para que no quede sólo el piso. */
+  background-position: 50% 34%; background-size: cover; background-repeat: no-repeat;
+  transition: opacity 1.1s ease;
+}
+.fondo .velo {
+  position: absolute; inset: 0;
+  background:
+    radial-gradient(95% 85% at 88% 6%, rgba(var(--velo), .18), rgba(var(--velo), .80) 48%, rgba(var(--velo), .95) 78%),
+    linear-gradient(96deg, rgba(var(--velo), .97) 26%, rgba(var(--velo), .80) 54%, rgba(var(--velo), .60));
+}
+.tablero { position: relative; }
+.tablero > .costado, .tablero > .lo-de-trabajar { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .fondo .capa { transition: none; } }
+
+/* Con una foto atrás, los paneles dejan de ser cajas opacas y pasan a ser
+   vidrio: se ve que hay un depósito ahí abajo sin que nada pierda contraste. */
+.tablero .costado { background: color-mix(in srgb, var(--fondo) 72%, transparent); backdrop-filter: blur(22px); }
+.tablero .tarjeta, .tablero .hoja, .tablero .fila, .tablero .al-costado .hoja {
+  background: color-mix(in srgb, var(--superficie) 76%, transparent);
+  backdrop-filter: blur(18px);
+}
+.tablero .pie { backdrop-filter: blur(18px); background: color-mix(in srgb, var(--fondo) 62%, transparent); }
+
+/* ------------------------------------------------- la letra, con jerarquía */
+.pagina h1 { font-size: 40px; font-weight: 600; letter-spacing: -.035em; line-height: 1.04; }
+.pagina h2 { font-size: 20px; letter-spacing: -.02em; }
+.pagina .bajada { font-size: 15.5px; max-width: 64ch; margin-top: 10px; color: var(--tinta-suave); }
+
+/* Las cifras del tablero: el número manda, el rótulo acompaña en minúscula.
+   Antes eran cuatro rectángulos con un rótulo gritado en mayúsculas. */
+.tablero .tarjeta.cifra { padding: 20px 22px 18px; border-radius: 22px; }
+.tablero .cifra .dato {
+  font-family: 'Outfit', sans-serif; font-size: 46px; font-weight: 600;
+  letter-spacing: -.045em; line-height: 1;
+}
+.tablero .cifra .dato .de { font-size: 22px; letter-spacing: -.02em; }
+.tablero .cifra .rotulo {
+  font-family: 'Manrope', sans-serif; font-size: 13.5px; font-weight: 600;
+  text-transform: none; letter-spacing: 0; color: var(--tinta-tenue); margin-top: 9px;
+}
+
+/* ---------------------------------- la foto detrás de todo, del lado del Bro
+   El ambiente que eligió se ve en TODAS sus pantallas, no sólo en la portada
+   y en la tapa del turno. Va en el body, así una pantalla nueva lo hereda sin
+   que nadie se acuerde. Velado fuerte: lo que tiene que leerse son las
+   posiciones y las cantidades, con sol de frente y con guantes. */
+body::before {
+  content: ''; position: fixed; inset: 0; z-index: -2;
+  background: var(--paisaje) 50% 28%/cover no-repeat;
+}
+body::after {
+  content: ''; position: fixed; inset: 0; z-index: -2;
+  background:
+    radial-gradient(130% 60% at 50% 0%, rgba(var(--velo), .26), rgba(var(--velo), .78) 55%),
+    linear-gradient(180deg, rgba(var(--velo), .55), rgba(var(--velo), .90) 46%, rgba(var(--velo), .95));
+}
+/* El admin tiene su propia foto por pantalla: ahí la del body sobra. */
+body:has(.tablero)::before, body:has(.tablero)::after, body:has(.portada-pc)::before, body:has(.portada-pc)::after { display: none; }
+.barra-bro, .pagina-bro { position: relative; }
+.pagina-bro .renglon, .pagina-bro .tarjeta, .pagina-bro .aviso, .pagina-bro .hoja {
+  backdrop-filter: blur(16px);
+}
+
+/* ===================================================== la ficha de un producto
+   LA FICHA ES UNA PANTALLA. Con la ficha completa -identificación, embalajes,
+   almacenamiento, lote, reposición y precio- el formulario mide más de mil
+   pixeles de alto: en un panel al costado, el botón de guardar queda abajo de
+   todo y el que la llenó no sabe si quedó guardada. Acá el encabezado se pega
+   arriba y el botón viaja con él. */
+.ficha-encabezado {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  padding: 14px 0 16px;
+  margin-bottom: 4px;
+  background: var(--fondo);
+  border-bottom: 1px solid var(--borde);
+}
+.ficha-quien { display: flex; align-items: center; gap: 14px; flex: 1; min-width: 240px; }
+.ficha-quien h1 { font-size: 24px; margin: 0; }
+.ficha-foto {
+  flex: none;
+  width: 56px; height: 56px;
+  display: grid; place-items: center;
+  border-radius: 16px;
+  background: var(--superficie);
+  border: 1px solid var(--borde);
+  font-weight: 700;
+  overflow: hidden;
+}
+.ficha-foto img { width: 100%; height: 100%; object-fit: cover; }
+.ficha-cifras { display: flex; gap: 22px; }
+.ficha-cifras .dato { display: block; font-size: 22px; font-weight: 700; letter-spacing: -.02em; }
+.ficha-cifras .rotulo { color: var(--tinta-suave); font-size: 13px; }
+.ficha-cuerpo { display: flex; flex-direction: column; gap: 18px; padding-bottom: 40px; }
+.ficha-cuerpo h3 { margin: 0 0 14px; font-size: 17px; }
+
+/* Solapas: la ficha, dónde está la mercadería y qué pasó con ella. */
+.solapas { display: flex; gap: 6px; margin: 16px 0 18px; flex-wrap: wrap; }
+.solapas button {
+  border: 1px solid var(--borde);
+  background: transparent;
+  color: var(--tinta-suave);
+  border-radius: 999px;
+  padding: 9px 18px;
+  font: inherit;
+  font-size: 15px;
+  cursor: pointer;
+}
+.solapas button[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: #fff; }
+.solapas button:disabled { opacity: .4; cursor: default; }
+
+/* Filtros de lista: estaban escondidos adentro del buscador, así que lo dado
+   de baja sólo aparecía si uno adivinaba qué escribir. */
+.filtros { display: flex; gap: 6px; flex-wrap: wrap; }
+.pildora {
+  border: 1px solid var(--borde);
+  background: transparent;
+  color: var(--tinta-suave);
+  border-radius: 999px;
+  padding: 8px 16px;
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+}
+.pildora[aria-pressed="true"] { background: var(--acento); border-color: var(--acento); color: #fff; }
+button.tarjeta.cifra { text-align: left; font: inherit; cursor: pointer; }
+button.tarjeta.cifra[aria-pressed="true"] { border-color: var(--acento); }
+
+.tres { display: flex; gap: 14px; }
+.tres .campo { flex: 1; }
+@media (max-width: 720px) { .tres { flex-direction: column; gap: 0; } }
+
+/* Lo dado de baja se muestra, atenuado y con su etiqueta: esconderlo es lo que
+   hacía que nadie supiera que estaba. */
+.renglon.apagado { opacity: .55; }
+.renglon .nombre .etiqueta {
+  display: inline-block;
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: .06em;
+  border: 1px solid var(--borde-fuerte);
+  border-radius: 999px;
+  padding: 1px 9px;
+  margin-left: 8px;
+  color: var(--tinta-suave);
+}
+
+/* ----------------------------------------- el cuadro chico de confirmación */
+/* Una confirmación no es un formulario: es una pregunta de dos salidas, y va
+   centrada y angosta para que se lea de una sola mirada. */
+.hoja.chica {
+  max-width: 420px;
+  margin: 0 auto;
+}
+
+/* --------------------------------- un campo con el botón de la cámara al lado */
+/* El lector va pegado al campo y no en otra pantalla: salir a escanear y volver
+   borraba lo que ya se había escrito. */
+.campo-con-boton { display: flex; gap: 8px; align-items: stretch; }
+.campo-con-boton input { flex: 1 1 auto; min-width: 0; }
+.campo-con-boton .boton {
+  flex: 0 0 auto; min-width: 56px; min-height: 48px;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0 14px;
+}
+
+/* Un subtítulo adentro de un formulario largo: separa sin gritar. La ficha de
+   una posición junta la dirección, la capacidad y lo que el hueco aguanta, y
+   sin un corte todo parece el mismo campo repetido. */
+.titulito {
+  margin: 20px 0 2px;
+  font-size: 15px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--tinta-suave);
+}
+
+/* CUÁNTO LE QUEDA AL HUECO DE PICKING.
+   Dos números ("hay 40 de 200") se leen, pero no se comparan: veinte renglones
+   de dos números obligan a hacer veinte divisiones mentales. La barra contesta
+   de un vistazo cuál está peor, que es lo único que el encargado necesita
+   saber para decidir a quién manda primero.
+   Lleva su propio aria-label con el porcentaje dicho en palabras, porque una
+   barra sin texto no existe para un lector de pantalla. */
+.cuanto-queda {
+  height: 6px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--borde) 70%, transparent);
+  overflow: hidden;
+  margin-top: 10px;
+  max-width: 320px;
+}
+.cuanto-queda span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tinta-suave);
+}
+/* Bajo del mínimo va en naranja, que es el color con el que esta plataforma
+   dice "mirá esto". Rojo no: no está roto, hay que ir a reponerlo. */
+.cuanto-queda span.poco { background: var(--acento); }
+
+/* Por qué ese hueco no se puede reponer. Va en el renglón, donde se toma la
+   decisión, y no escondido en un detalle: con el motivo adelante el encargado
+   resuelve, y con un renglón en gris sin explicación, pregunta. */
+.por-que-no { color: var(--tinta-suave); font-style: italic; }
+
+/* Dos campos angostos, uno al lado del otro, adentro de un renglón de lista. */
+.dos-angosto { gap: 10px; max-width: 220px; }
+.dos-angosto .campo { margin: 0; }
+
+/* ------------------------------------------------ correcciones de la 2.18.2 */
+/* Una tarjeta que es botón no hereda el color: el navegador le pone el suyo,
+   negro, y el número desaparecía sobre el fondo oscuro. */
+button.tarjeta { color: var(--tinta); font: inherit; text-align: left; cursor: pointer; }
+/* Un campo puede achicarse hasta lo que haya: sin esto, el de al lado se sale. */
+.campo, .dos > *, .tres > * { min-width: 0; }
+.campo input, .campo select { width: 100%; min-width: 0; }
+.campo-con-boton input { width: auto; }
+.al-costado .dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 900px) {
+  /* Arriba la marca y la persona; abajo el menú, que se desliza solo. */
+  .costado { flex-wrap: wrap; overflow: visible; gap: 10px; padding: 12px 16px; }
+  .costado .yo { margin-left: auto; }
+  .costado .nav { order: 3; flex: 1 0 100%; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .costado .nav button { flex: 0 0 auto; width: auto; }
+  .lo-de-trabajar { min-width: 0; }
+}
+@media (max-width: 560px) {
+  .titulo-con-acciones .acciones { display: flex; flex-wrap: wrap; gap: 10px; flex-shrink: 1; min-width: 0; max-width: 100%; }
+  .titulo-con-acciones .acciones .boton { min-height: 48px; padding: 0 20px; font-size: 16px; }
+  .pagina { padding-left: 16px; padding-right: 16px; }
+}
+/* El aviso de que algo no quedó guardado: fijo, arriba de todo, hasta cerrarlo. */
+.rechazo {
+  position: fixed; left: 12px; right: 12px; top: calc(12px + env(safe-area-inset-top)); z-index: 400;
+  display: grid; gap: 12px; padding: 16px 18px; border-radius: 18px;
+  background: var(--superficie-alta); color: var(--tinta); border: 2px solid var(--malo); box-shadow: var(--sombra);
+}
+.rechazo p { margin: 0; font-size: 17px; line-height: 1.4; }
