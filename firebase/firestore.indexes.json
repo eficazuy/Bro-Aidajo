@@ -263,6 +263,20 @@
           "order": "ASCENDING"
         }
       ]
+    },
+    {
+      "collectionGroup": "lineas",
+      "queryScope": "COLLECTION",
+      "fields": [
+        {
+          "fieldPath": "contadoPor.uid",
+          "order": "ASCENDING"
+        },
+        {
+          "fieldPath": "contadoEl",
+          "order": "ASCENDING"
+        }
+      ]
     }
   ],
   "fieldOverrides": []
