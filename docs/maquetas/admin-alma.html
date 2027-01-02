@@ -238,6 +238,39 @@ h1{font-family:'Outfit';font-size:22px;font-weight:800;margin:0;letter-spacing:-
   font-size:12.5px;font-weight:800;padding:8px 15px;cursor:pointer}
 .llave button.si{background:var(--acento);color:var(--sobre-acento)}
 
+/* ============================================= el puntaje
+   No se escribe: se DERIVA del libro, igual que el stock. Cada movimiento
+   viene firmado por la persona, así que el puntaje es una suma sobre
+   movimientos que ya existen. Nadie puede escribir un puntaje, ni el admin:
+   para cambiarlo habría que cambiar el libro, que es append-only. */
+.gente{display:grid;gap:10px}
+.persona{display:grid;grid-template-columns:44px 1fr auto;gap:13px;align-items:center;
+  border:1px solid var(--borde);border-radius:14px;background:var(--panel);
+  backdrop-filter:blur(13px);padding:12px 15px;
+  animation:subir .5s var(--curva) both;animation-delay:calc(var(--i) * 75ms + 120ms);
+  transition:border-color .2s,transform .2s var(--curva)}
+.persona:hover{border-color:var(--borde-fuerte);transform:translateX(3px)}
+.cara{width:44px;height:44px;border-radius:50%;background:var(--acento);
+  color:var(--sobre-acento);display:grid;place-items:center;font-weight:800;
+  font-size:17px;font-family:'Outfit';position:relative}
+.cara.fuera{background:var(--raya);color:var(--tinta-tenue)}
+/* el numerito del Bro, colgado de la cara: es su nombre en el depósito */
+.cara em{position:absolute;right:-4px;bottom:-4px;font-style:normal;font-size:9.5px;
+  font-weight:800;background:var(--fondo);color:var(--tinta);border:1.5px solid var(--borde);
+  border-radius:20px;padding:0 4px;line-height:14px}
+.persona b{font-family:'Outfit';font-size:15.5px;font-weight:800;display:block;
+  letter-spacing:-.01em}
+.hizo{display:flex;gap:5px;flex-wrap:wrap;margin-top:5px}
+.hizo span{font-size:11px;font-weight:700;color:var(--tinta-suave);background:var(--raya);
+  border-radius:20px;padding:2px 8px}
+.hizo span i{font-style:normal;color:var(--tinta-tenue);font-weight:800}
+.tanto{text-align:right}
+.tanto b{font-family:'Outfit';font-size:26px;font-weight:800;line-height:1;
+  letter-spacing:-.02em;font-variant-numeric:tabular-nums;display:block}
+.tanto span{font-size:9.5px;color:var(--tinta-tenue);text-transform:uppercase;
+  letter-spacing:.11em;font-weight:800}
+.sin-firmar{border-style:dashed;opacity:.72}
+
 /* ============================================= la lista densa */
 .lista{border:1px solid var(--borde);border-radius:var(--r);overflow:hidden;
   background:var(--panel);backdrop-filter:blur(15px)}
@@ -383,14 +416,16 @@ const PANTALLAS = {
           <div class="progreso"><i style="--w:75%"></i></div>
         </div>
         <div class="caja ancha" style="--i:3">
-          <div class="rotulo">Quién está</div>
+          <div class="rotulo">El turno de hoy</div>
           <ul class="minilista">
             <li><span class="globo" style="width:22px;height:22px;font-size:10px">D</span>
-              <span>Diego Pereira</span><span class="ala-derecha">bajando el P-0004</span></li>
+              <span>Diego <b style="font-family:Outfit">· Bro 1</b></span>
+              <span class="ala-derecha"><b style="font-family:Outfit;font-size:15px">185</b> pts</span></li>
             <li><span class="globo" style="width:22px;height:22px;font-size:10px">R</span>
-              <span>Richard Silva</span><span class="ala-derecha">controlando la carga 12</span></li>
+              <span>Richard <b style="font-family:Outfit">· Bro 2</b></span>
+              <span class="ala-derecha"><b style="font-family:Outfit;font-size:15px">140</b> pts</span></li>
             <li><span class="globo" style="width:22px;height:22px;font-size:10px;background:var(--raya);color:var(--tinta-tenue)">N</span>
-              <span class="tenue">Nicolás Méndez</span><span class="ala-derecha">sin marcar turno</span></li>
+              <span class="tenue">Nicolás · Bro 3</span><span class="ala-derecha">sin marcar turno</span></li>
           </ul>
         </div>
         <div class="caja ancha" style="--i:5">
@@ -431,12 +466,46 @@ const PANTALLAS = {
         </div>`).join('')}
     </div></div>`
 };
+PANTALLAS.equipo = () => `
+    <header class="cabecera"><h1>Equipo</h1>
+      <div class="cifras">
+        <div class="cifra"><b data-hasta="325">0</b><span>Puntos hoy</span></div>
+        <div class="cifra"><b data-hasta="18">0</b><span>Movimientos</span></div>
+        <div class="cifra ojo"><b data-hasta="2">0</b><span>Sin firmar</span></div>
+      </div>
+      <div class="derecha">${reloj()}<button class="boton">Sumar un Bro</button></div></header>
+    <div class="zona">
+      <div class="gente">
+        <div class="persona" style="--i:0"><div class="cara">D<em>1</em></div>
+          <div><b>Diego Pereira</b><div class="hizo">
+            <span><i>4</i> movió</span><span><i>2</i> bajó al picking</span>
+            <span><i>1</i> contó</span><span><i>1</i> ajustó</span></div></div>
+          <div class="tanto"><b>185</b><span>puntos hoy</span></div></div>
+
+        <div class="persona" style="--i:1"><div class="cara">R<em>2</em></div>
+          <div><b>Richard Silva</b><div class="hizo">
+            <span><i>3</i> controló</span><span><i>2</i> embaló</span>
+            <span><i>2</i> movió</span></div></div>
+          <div class="tanto"><b>140</b><span>puntos hoy</span></div></div>
+
+        <div class="persona" style="--i:2"><div class="cara fuera">N<em>3</em></div>
+          <div><b>Nicolás Méndez</b><div class="hizo">
+            <span style="background:none;padding-left:0">sin marcar turno</span></div></div>
+          <div class="tanto"><b class="tenue">—</b><span>puntos hoy</span></div></div>
+
+        <div class="persona sin-firmar" style="--i:3"><div class="cara fuera">?</div>
+          <div><b>Sin firmar</b><div class="hizo">
+            <span><i>2</i> movimientos de antes de que el equipo tuviera nombre</span></div></div>
+          <div class="tanto"><b class="tenue">30</b><span>puntos</span></div></div>
+      </div>
+    </div>`;
+
 const otra = (n) => () => `<header class="cabecera"><h1>${n}</h1>
   <div class="derecha">${reloj()}</div></header>
   <div class="zona"><div class="caja toda" style="--i:0"><div class="rotulo">En la maqueta</div>
   <p>Esta pantalla existe en la plataforma. Acá está para que veas viajar la marca del costado.</p></div></div>`;
 for (const [id,n] of [['productos','Productos'],['stock','Lo que hay'],['picking','Huecos de picking'],
-  ['tareas','Tareas'],['inventarios','Inventarios'],['equipo','Equipo'],['pedidos','Pedidos'],['libro','El libro']])
+  ['tareas','Tareas'],['inventarios','Inventarios'],['pedidos','Pedidos'],['libro','El libro']])
   PANTALLAS[id] = otra(n);
 
 const cuerpo = document.getElementById('cuerpo'), corredera = document.getElementById('corredera');
