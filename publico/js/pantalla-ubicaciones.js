@@ -42,7 +42,7 @@ export async function pintarUbicaciones(donde) {
     cual: 'ubicaciones',
     titulo: 'Subir el maestro de posiciones',
     modelo: () => bajarCSV('modelo-posiciones.csv', modeloDeUbicaciones()),
-    mirar: (texto) => mirarPlanilla(texto, 'ubicaciones'),
+    mirar: (texto, comoSeLee) => mirarPlanilla(texto, 'ubicaciones', null, comoSeLee),
     importar: importarUbicaciones,
     alTerminar: () => pintarUbicaciones(donde)
   });

@@ -1271,3 +1271,19 @@ button.tarjeta { color: var(--tinta); font: inherit; text-align: left; cursor: p
   border: 1px solid var(--borde-fuerte); box-shadow: var(--sombra);
   font-size: 13.5px; font-weight: 700;
 }
+
+/* LA PREGUNTA POR UN NÚMERO QUE SE PUEDE LEER DE DOS MANERAS, en la planilla.
+   No es un error -la planilla está bien y el dato existe-, así que no lleva el
+   rojo de lo que se rechaza: lleva el acento, que es el color de "acá hace
+   falta que decidas vos". Los dos botones son del mismo tamaño a propósito:
+   ninguna de las dos lecturas es la recomendada, y un botón más grande que el
+   otro sería la plataforma eligiendo por la persona. */
+.tarjeta.duda { border-color: var(--acento); }
+.tarjeta.duda .dos { flex-wrap: wrap; }
+.tarjeta.duda .dos .boton {
+  flex: 1 1 160px; display: flex; flex-direction: column; gap: 3px;
+  align-items: center; padding-top: 11px; padding-bottom: 11px;
+}
+.tarjeta.duda .dos .boton em {
+  font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--tinta-suave);
+}

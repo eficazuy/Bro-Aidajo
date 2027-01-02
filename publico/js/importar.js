@@ -12,7 +12,7 @@
 // mira fila por fila.
 
 import { MODULOS } from './nube.js';
-import { armarCSV, leerCSV, adivinarColumnas, enFilas, numeroDe } from './planilla.js';
+import { armarCSV, leerCSV, adivinarColumnas, enFilas, numeroDe, conDuda } from './planilla.js';
 import { guardarProducto, guardarUbicacion, listarProductos, listarUbicaciones, UNIDADES_BASE } from './maestros.js';
 
 // ------------------------------------------------------------- qué columnas
@@ -36,7 +36,7 @@ const COLUMNAS_PRODUCTO = [
   { campo: 'sku', rotulo: 'SKU', palabras: ['sku', 'codigo_articulo', 'cod articulo', 'codart', 'codigo', 'articulo', 'item', 'referencia'] },
   { campo: 'controlaLote', rotulo: 'Lleva lote', palabras: ['controla_lote', 'lleva lote', 'lote'] },
   { campo: 'controlaVencimiento', rotulo: 'Lleva vencimiento', palabras: ['controla_vencimiento', 'vencimiento', 'vence'] },
-  { campo: 'peso', rotulo: 'Peso', palabras: ['peso_kg', 'peso'] },
+  { campo: 'peso', rotulo: 'Peso', palabras: ['peso_kg', 'peso'], conDecimales: true },
   // EL HUECO DE PICKING ENTRA POR LA PLANILLA.
   //
   // Sin estas tres columnas el hueco se cargaba de a un producto por vez, en su
@@ -57,7 +57,7 @@ const COLUMNAS_PRODUCTO = [
   { campo: 'minimoEnPicking', rotulo: 'Mínimo en el hueco', palabras: ['minimo_picking', 'minimo en el hueco', 'minimo hueco'] },
   { campo: 'maximoEnPicking', rotulo: 'Cuánto entra en el hueco', palabras: ['maximo_picking', 'entra_en_el_hueco', 'maximo hueco', 'capacidad hueco'] },
   { campo: 'stockMinimo', rotulo: 'Stock mínimo', palabras: ['stock_minimo', 'minimo'] },
-  { campo: 'precio', rotulo: 'Precio', palabras: ['precio', 'importe'] },
+  { campo: 'precio', rotulo: 'Precio', palabras: ['precio', 'importe'], conDecimales: true },
   { campo: 'marca', rotulo: 'Marca', palabras: ['marca'] },
   { campo: 'familia', rotulo: 'Familia', palabras: ['familia', 'rubro', 'categoria'] },
   { campo: 'proveedor', rotulo: 'Proveedor', palabras: ['proveedor'] },
@@ -78,8 +78,8 @@ const COLUMNAS_UBICACION = [
   { campo: 'hueco', rotulo: 'Hueco', palabras: ['hueco', 'posicion_en_nivel'] },
   { campo: 'lado', rotulo: 'Lado', palabras: ['lado', 'mano'] },
   { campo: 'tipo', rotulo: 'Clase de lugar', palabras: ['tipo', 'clase'] },
-  { campo: 'pesoMax', rotulo: 'Peso máximo', palabras: ['peso_max', 'peso maximo'] },
-  { campo: 'alturaMax', rotulo: 'Altura máxima', palabras: ['altura_max', 'altura maxima'] },
+  { campo: 'pesoMax', rotulo: 'Peso máximo', palabras: ['peso_max', 'peso maximo'], conDecimales: true },
+  { campo: 'alturaMax', rotulo: 'Altura máxima', palabras: ['altura_max', 'altura maxima'], conDecimales: true },
   { campo: 'estado', rotulo: 'Estado', palabras: ['estado'] }
 ];
 
@@ -140,7 +140,7 @@ export function modeloDeClientes() {
 
 // ------------------------------------------------------------------- mirar
 /** Lee la planilla y dice qué entendió, SIN tocar nada. Lo que no se entiende se dice antes. */
-export function mirarPlanilla(texto, cual, correcciones = null) {
+export function mirarPlanilla(texto, cual, correcciones = null, comoSeLee = null) {
   const filas = leerCSV(texto);
   if (filas.length < 2) throw new Error('La planilla no tiene filas debajo del encabezado.');
   const columnas = cual === 'productos' ? COLUMNAS_PRODUCTO
@@ -177,12 +177,47 @@ export function mirarPlanilla(texto, cual, correcciones = null) {
     rotulos: Object.fromEntries(columnas.map((c) => [c.campo, c.rotulo])),
     faltan: faltan.map((c) => columnas.find((x) => x.campo === c).rotulo),
     filas: enFilas(filas, mapa),
-    cuantas: filas.length - 1
+    cuantas: filas.length - 1,
+    dudas: dudasDeLaPlanilla(enFilas(filas, mapa), mapa, columnas, comoSeLee)
   };
 }
 
+/**
+ * LAS FILAS CUYO NÚMERO SE PUEDE LEER DE DOS MANERAS.
+ *
+ * Se junta POR COLUMNA y no fila por fila, y es a propósito: en cuatrocientas
+ * filas nadie contesta cuatrocientas veces, y el que contesta cuatrocientas
+ * veces deja de mirar a la tercera. Una planilla viene de UN proveedor con UNA
+ * forma de escribir, así que la pregunta de verdad es de la columna. Las filas
+ * igual se listan, porque son la prueba de qué se está decidiendo: sin verlas,
+ * contestar es firmar a ciegas.
+ *
+ * Sólo se duda donde los decimales existen (las columnas marcadas con
+ * `conDecimales`). En unidades enteras no hay nada que preguntar: nadie pide
+ * uno coma cero cero cero unidades de nada, así que "1.000" son mil y punto.
+ */
+function dudasDeLaPlanilla(filas, mapa, columnas, comoSeLee) {
+  const dudas = [];
+  for (const col of columnas) {
+    if (!col.conDecimales || !(col.campo in mapa)) continue;
+    // Ya contestada: no se vuelve a preguntar.
+    if (comoSeLee && comoSeLee[col.campo]) continue;
+    const tocadas = [];
+    for (const [i, f] of filas.entries()) {
+      const escrito = String(f[col.campo] ?? '').trim();
+      const { cantidad, pregunta } = conDuda(escrito, 'KG');
+      if (!pregunta) continue;
+      const otra = conDuda(escrito, 'KG', true).cantidad;
+      tocadas.push({ fila: i + 1, escrito, comoMiles: cantidad, comoDecimal: otra });
+    }
+    if (tocadas.length) dudas.push({ campo: col.campo, rotulo: col.rotulo, filas: tocadas });
+  }
+  return dudas;
+}
+
 // ---------------------------------------------------------------- importar
-export async function importarProductos(filas) {
+export async function importarProductos(filas, comoSeLee = null) {
+  const leeDecimal = (campo) => (comoSeLee || {})[campo] === 'decimal';
   const resultado = { creados: 0, actualizados: 0, rechazadas: [] };
   const existentes = new Set((await listarProductos()).map((p) => p.sku));
 
@@ -229,7 +264,7 @@ export async function importarProductos(filas) {
       };
       siTrae('controlaLote', 'controlaLote', siNo);
       siTrae('controlaVencimiento', 'controlaVencimiento', siNo);
-      siTrae('peso', 'peso', numeroDe);
+      siTrae('peso', 'peso', (t) => numeroDe(t, 'KG', leeDecimal('peso')));
       siTrae('stockMinimo', 'stockMinimo', numeroDe);
       // El hueco en mayúsculas y sin espacios de los costados: una posición se
       // nombra igual en toda la plataforma, y "pick-01" con minúsculas apuntaría
@@ -237,7 +272,7 @@ export async function importarProductos(filas) {
       siTrae('posicionDePicking', 'posicionDePicking', (x) => String(x).trim().toUpperCase());
       siTrae('minimoEnPicking', 'minimoEnPicking', numeroDe);
       siTrae('maximoEnPicking', 'maximoEnPicking', numeroDe);
-      siTrae('precio', 'precio', numeroDe);
+      siTrae('precio', 'precio', (t) => numeroDe(t, 'KG', leeDecimal('precio')));
       siTrae('marca', 'marca', String);
       siTrae('familia', 'familia', String);
       siTrae('proveedor', 'proveedor', String);
@@ -255,7 +290,8 @@ export async function importarProductos(filas) {
   return resultado;
 }
 
-export async function importarUbicaciones(filas) {
+export async function importarUbicaciones(filas, comoSeLee = null) {
+  const leeDecimal = (campo) => (comoSeLee || {})[campo] === 'decimal';
   const resultado = { creados: 0, actualizados: 0, rechazadas: [] };
   const existentes = new Set((await listarUbicaciones()).map((u) => u.codigo));
 
@@ -281,8 +317,8 @@ export async function importarUbicaciones(filas) {
         // es casi todo el mercado. El que tenga doble profundidad lo escribe.
         capacidadPallets: Math.max(1, Math.trunc(numeroDe(f.capacidadPallets) ?? 1)),
         secuenciaPicking: numeroDe(f.secuenciaPicking),
-        pesoMax: numeroDe(f.pesoMax),
-        alturaMax: numeroDe(f.alturaMax),
+        pesoMax: numeroDe(f.pesoMax, 'KG', leeDecimal('pesoMax')),
+        alturaMax: numeroDe(f.alturaMax, 'KG', leeDecimal('alturaMax')),
         estado: String(f.estado || '').trim().toLowerCase() === 'bloqueada' ? 'bloqueada' : 'activa'
       }, { esAlta });
 

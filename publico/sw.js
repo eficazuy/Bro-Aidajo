@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
 // manda el cambio a `main`: si las pruebas pasan, se publica solo.
-const VERSION = '2.19.0';
+const VERSION = '2.19.1';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 

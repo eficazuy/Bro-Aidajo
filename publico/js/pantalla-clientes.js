@@ -69,7 +69,7 @@ export async function pintarClientes(donde) {
     cual: 'clientes',
     titulo: 'Subir el maestro de clientes',
     modelo: () => bajarCSV('modelo-clientes.csv', modeloDeClientes()),
-    mirar: (texto) => mirarPlanilla(texto, 'clientes'),
+    mirar: (texto, comoSeLee) => mirarPlanilla(texto, 'clientes', null, comoSeLee),
     importar: importarClientes,
     alTerminar: () => pintarClientes(donde)
   });
