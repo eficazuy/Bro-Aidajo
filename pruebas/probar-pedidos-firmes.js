@@ -303,7 +303,7 @@ try {
   // Dos pedidos del mismo producto preparados a la vez: si lo preparado se
   // amontona suelto en el muelle, nadie sabe qué caja es de quién y despachar
   // uno se lleva lo del otro.
-  await enElMotor(pc, 'pedidos.js', 'ponerLinea', [PE1, { sku: 'CER-473', cantidadPedida: 20 }]);
+  await enElMotor(pc, 'pedidos.js', 'ponerLinea', [PE1, { sku: 'CER-473', cantidadPedida: 20, como: 'reemplazar' }]);
   await enElMotor(pc, 'pedidos.js', 'confirmarPedido', PE1);
   await enElMotor(pc, 'pedidos.js', 'aPreparacion', [PE1, {}]);
 
@@ -498,6 +498,48 @@ try {
   }
   const colgadas = await reservas();
   afirmar(!colgadas.length, `cancelados todos los pedidos, quedaron reservas colgadas: ${colgadas.join(', ')}`);
+
+  // ============================================================ llevarse lo último
+  //
+  // El pedido reserva TODO lo que hay y después lo saca. Contestaba "está todo
+  // reservado": sí, para él. Cualquier pedido que se llevaba lo último de una
+  // posición, o un pallet entero, no se podía preparar.
+  const aguaLlave = llave('05-02-A-01', 'SIN-PALLET', 'AGU-2L', 'SIN-LOTE');
+  const queda = (await existencia(aguaLlave))?.cantidad || 0;
+  afirmar(queda > 0, 'para este caso tiene que quedar agua en la posición');
+  const PU = (await enElMotor(pc, 'pedidos.js', 'crearPedido', {
+    clienteId: 'CLI-1', direccionEntrega: 'Rivera 1234', fechaEntrega: '2027-01-20'
+  })).dato;
+  await enElMotor(pc, 'pedidos.js', 'ponerLinea', [PU, { sku: 'AGU-2L', cantidadPedida: queda }]);
+  await enElMotor(pc, 'pedidos.js', 'confirmarPedido', PU);
+  await enElMotor(pc, 'pedidos.js', 'aPreparacion', [PU, {}]);
+  afirmar((await existencia(aguaLlave))?.reservado === queda, 'el pedido tenía que reservar toda el agua de la posición');
+  const deMas = await tomar(PU, 'AGU-2L', { ubicacion: '05-02-A-01', cantidad: queda + 1 });
+  afirmar(!deMas.ok, 'se pudo preparar más de lo que el pedido pide');
+  const lasUltimas = await tomar(PU, 'AGU-2L', { ubicacion: '05-02-A-01', cantidad: queda });
+  const vacia = await existencia(aguaLlave);
+  afirmar(lasUltimas.ok && vacia?.cantidad === 0 && vacia?.reservado === 0,
+    `un pedido no pudo sacar lo que él mismo reservó: ${lasUltimas.error || ''} quedó ${vacia?.cantidad} con ${vacia?.reservado} reservadas`);
+  await elLibroCierra('llevarse lo último de una posición');
+
+  // ============================================================ dos lotes en una carga
+  //
+  // El mismo producto en dos lotes son dos líneas. Compartían la clave del
+  // movimiento, la base rechazaba la carga entera y la pantalla decía que ya
+  // estaba ingresada.
+  const carga = (await enElMotor(pc, 'importaciones.js', 'anunciar', { tipo: 'compra local', proveedor: 'Prueba' })).dato;
+  await enElMotor(pc, 'importaciones.js', 'anotarLineas', [carga, [
+    { sku: 'AGU-2L', loteEsperado: 'LA', cantidadEsperada: 7 }, { sku: 'AGU-2L', loteEsperado: 'LB', cantidadEsperada: 9 }
+  ]]);
+  for (const l of await listar(`importaciones/${carga}/lineas`)) {
+    await enElMotor(pc, 'importaciones.js', 'contarLinea', [carga, l.id, { cantidadContada: l.cantidadEsperada }]);
+  }
+  await enElMotor(pc, 'importaciones.js', 'cerrarControl', [carga]);
+  const entro = await enElMotor(pc, 'importaciones.js', 'ingresarAlStock', [carga, { ubicacion: '05-02-A-01' }]);
+  const deLaCarga = (await listar('existencias')).filter((e) => e.sku === 'AGU-2L' && /__L[AB]$/.test(e.id)).map((e) => e.cantidad).sort();
+  afirmar(entro.ok && String(deLaCarga) === '7,9',
+    `una carga con dos lotes del mismo producto no entró bien: ${entro.error || ''} quedaron ${deLaCarga}`);
+  await elLibroCierra('ingresar dos lotes del mismo producto');
 } finally {
   for (const n of navegadores) await n.close();
   for (const s of servidores) s.kill();

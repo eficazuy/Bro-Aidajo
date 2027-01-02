@@ -1,0 +1,69 @@
+# CADA CAMBIO EN `main` SE PUBLICA SOLO, Y SÓLO SI LAS PRUEBAS PASAN.
+#
+# 1. Corre el banco entero contra el emulador, con las reglas de verdad.
+# 2. Si pasa, copia el CONTENIDO de publico/ a la rama `publicado`.
+# 3. El hosting tiene instalada esa rama en /bro y la baja solo.
+#
+# La rama `publicado` no se edita a mano: se escribe desde acá. Lo que no es
+# publico/ (pruebas, docs, reglas) no llega nunca al servidor.
+# En las demás ramas corren las pruebas y no se publica nada.
+name: Probar y publicar
+on:
+  push:
+    branches-ignore: [publicado]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - run: npm ci
+      - run: npm install --no-save playwright@1 && npx playwright install --with-deps chromium
+      - run: sudo apt-get install -y ffmpeg
+      - name: El banco de pruebas
+        run: |
+          cat > /tmp/todas.sh <<'FIN'
+          cd "$GITHUB_WORKSPACE"
+          mal=0
+          for p in $(ls pruebas/probar-*.js); do
+            echo "::group::$p"
+            if timeout 600 node "$p"; then r=BIEN; else r=MAL; mal=1; fi
+            echo "::endgroup::"
+            echo "RESULTADO $r $p"
+          done
+          exit $mal
+          FIN
+          cd firebase && ../node_modules/.bin/firebase emulators:exec --project de-prueba --only firestore,auth "bash /tmp/todas.sh"
+
+  publicar:
+    needs: probar
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: publicar
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Copiar publico/ a la rama publicado
+        run: |
+          git config user.name "Publicador"
+          git config user.email "actions@github.com"
+          arbol=$(git rev-parse HEAD:publico)
+          version=$(grep -oP "const VERSION = '\K[^']+" publico/sw.js)
+          if git rev-parse -q --verify origin/publicado >/dev/null; then
+            if [ "$(git rev-parse origin/publicado^{tree})" = "$arbol" ]; then
+              echo "publico/ no cambió: no hay nada que publicar."; exit 0
+            fi
+            nuevo=$(git commit-tree "$arbol" -p origin/publicado -m "Versión $version (${GITHUB_SHA::7})")
+          else
+            nuevo=$(git commit-tree "$arbol" -m "Versión $version (${GITHUB_SHA::7})")
+          fi
+          git push origin "$nuevo:refs/heads/publicado"

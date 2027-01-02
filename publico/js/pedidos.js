@@ -596,8 +596,6 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
   const existencia = e.data();
   const linea = await getDoc(unaLinea(pedidoId, sku));
   const antes = linea.exists() ? linea.data() : {};
-  const leFalta = (antes.cantidadPedida || 0) - (antes.cantidadPreparada || 0);
-  if (linea.exists() && n > leFalta) throw new Error(`Al pedido le faltan ${leFalta} de ${sku} y estás sacando ${n}.`);
   // Lo que ESTE pedido tiene apartado acá no está ocupado para él.
   const propia = (antes.sugerencias || [])
     .filter((s) => llaveDeExistencia({ ...s, sku }) === llave)
@@ -605,6 +603,10 @@ export async function tomarDeLaLinea(pedidoId, sku, { ubicacion, palletId = SIN_
   const { puede, porque } = sePuedeVender(existencia, u.exists() ? { codigo: ubicacion, ...u.data() } : null,
     { diasMinimos: await diasParaDespachar(sku), reservaPropia: Math.max(0, propia) });
   if (!puede) throw new Error(`${porque} De ahí no se prepara un pedido, aunque alcance.`);
+  // Recién acá, y no antes: que esté bloqueado o vencido es lo más grave, y es
+  // lo que tiene que leer el que lo tiene en la mano.
+  const leFalta = (antes.cantidadPedida || 0) - (antes.cantidadPreparada || 0);
+  if (linea.exists() && n > leFalta) throw new Error(`Al pedido le faltan ${leFalta} de ${sku} y estás sacando ${n}.`);
   if ((existencia.cantidad || 0) < n) {
     throw new Error(`En ${ubicacion} hay ${existencia.cantidad || 0} y estás sacando ${n}. Anotá lo que de verdad sacaste.`);
   }
