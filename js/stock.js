@@ -88,6 +88,46 @@ const oyentes = [];
 export function alFallarUnaEscritura(f) { oyentes.push(f); }
 const avisarFalla = (e, mov) => oyentes.forEach((f) => f(e, mov));
 
+// LO QUE QUEDÓ EN EL TELÉFONO Y TODAVÍA NO CONFIRMÓ EL SERVIDOR.
+//
+// No es una falla y no se avisa como tal: el trabajo está hecho y guardado, y
+// va a salir solo cuando vuelva la red. Pero callarlo tampoco sirve, porque el
+// Bro se va del rack creyendo que el encargado ya lo ve, y el encargado no lo
+// ve. La diferencia entre "no quedó guardado" y "falta confirmar" es la
+// diferencia entre volver a hacerlo y esperar.
+//
+// Se avisa desde `mandarLote`, que es la única puerta por la que pasan todas
+// las escrituras, y no en cada pantalla: había diez lugares mirando
+// `confirmado` y ninguno diciendo nada.
+const pendientes = [];
+/** Para enterarse de que algo quedó guardado en el teléfono, sin confirmar. */
+export function alQuedarPendiente(f) { pendientes.push(f); }
+const avisarPendiente = (que, listo) => pendientes.forEach((f) => f(que, listo));
+
+/**
+ * Avisa si la escritura TARDA, no si falla.
+ *
+ * Se espera lo mismo que espera una pantalla -tres segundos- y recién ahí se
+ * dice. Antes no, porque una escritura que sale en medio segundo no tiene nada
+ * que avisar y un cartel que parpadea en cada movimiento no lo lee nadie.
+ *
+ * Va acá y no en cada pantalla porque hay DOS puertas de escritura
+ * -`registrarMovimiento` y `mandarLote`- y diez lugares que las llaman. Si el
+ * aviso viviera en las pantallas, el día que alguien agregue la número once se
+ * olvida, y el Bro se va del rack creyendo que el encargado ya lo ve.
+ */
+function avisarSiTarda(promesa, que) {
+  if (!promesa) return;
+  let dicho = false;
+  let listo = false;
+  promesa.then(() => { listo = true; }, () => { listo = true; });
+  setTimeout(() => {
+    if (listo || dicho) return;
+    dicho = true;
+    avisarPendiente(que, promesa);
+  }, LO_QUE_SE_ESPERA);
+}
+
 const mirones = [];
 /**
  * Para enterarse de que se hizo un trabajo, apenas se hizo.
@@ -279,6 +319,8 @@ export function registrarMovimiento({
     avisarFalla(e, movimiento);
     throw e;
   });
+  promesa.catch(() => { /* ya se avisó: sin esto la consola lo da por perdido */ });
+  avisarSiTarda(promesa, movimiento);
 
   return { clave, movimiento, promesa };
 }
@@ -319,6 +361,12 @@ export async function mandarLote(lote, traducir = (e) => e, que = null) {
     } finally { esperando = false; }
   }
   esperando = false;
+
+  // Si no confirmó, se avisa, y se avisa DE NUEVO cuando confirma: un cartel
+  // que aparece y no se va nunca deja al Bro sin saber si salió o no, y termina
+  // rehaciendo el trabajo. La promesa que se le pasa al oyente es la misma, así
+  // que quien avisa también se entera de cómo terminó.
+  if (!confirmado) avisarPendiente(que, promesa);
   return { promesa, confirmado };
 }
 const LO_QUE_SE_ESPERA = 3000;
@@ -656,6 +704,26 @@ export async function libro({ cuantos = 60, sku = null } = {}) {
   if (sku) partes.push(where('sku', '==', sku));
   partes.push(orderBy('cuando', 'desc'), limit(cuantos));
   const r = await getDocs(query(...partes));
+  return r.docs.map((d) => ({ clave: d.id, ...d.data() }));
+}
+
+/**
+ * El libro de hoy, que es de donde sale el puntaje. Desde las cero horas de
+ * hoy, no las últimas veinticuatro: el turno del depósito empieza a la mañana,
+ * y un Bro que entra a las seis no quiere ver adentro de su cuenta lo que hizo
+ * ayer de tarde.
+ *
+ * Trae TODOS los movimientos del día, sin tope, porque un puntaje cortado en
+ * sesenta movimientos sería un puntaje mentiroso en un día movido. Un depósito
+ * de verdad escribe unos cientos por día, así que entra de sobra.
+ */
+export async function movimientosDeHoy() {
+  const cero = new Date();
+  cero.setHours(0, 0, 0, 0);
+  const r = await getDocs(query(
+    collection(db, 'empresas', EMPRESA.id, 'movimientos'),
+    where('cuando', '>=', cero),
+    orderBy('cuando', 'desc')));
   return r.docs.map((d) => ({ clave: d.id, ...d.data() }));
 }
 

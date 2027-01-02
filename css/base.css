@@ -750,6 +750,35 @@ select:focus, input[type='date']:focus { outline: none; border-color: var(--acen
 }
 .chapa .numero { width: 34px; height: 34px; font-size: 15px; }
 .chapa span { font-size: 13.5px; font-weight: 700; }
+/* Los puntos de hoy, colgados del nombre. En una línea aparte y en tinta tenue:
+   se miran de reojo, no compiten con el nombre ni con lo que hay que hacer. */
+.chapa em {
+  display: block; font-style: normal; font-size: 11px; font-weight: 800;
+  color: var(--acento-lee, var(--acento)); letter-spacing: .02em; margin-top: 1px;
+}
+.chapa em:empty { display: none; }
+
+/* ------------------------------------------------------------- el puntaje
+   Lo que hizo cada uno y cuánto suma. El número grande no va solo: un puntaje
+   sin el detalle es una nota sin boletín, y el que lo mira no sabe si 185 es
+   mucho o poco. */
+.hizo { display: flex; gap: 5px; flex-wrap: wrap; margin-top: 6px; }
+.hizo span {
+  font-size: 11px; font-weight: 700; color: var(--tinta-suave);
+  background: var(--superficie-alta); border-radius: 20px; padding: 2px 9px;
+}
+.hizo span i { font-style: normal; color: var(--tinta); font-weight: 800; }
+.tanto { text-align: right; padding-left: 10px; }
+.tanto b {
+  display: block; font-size: 25px; font-weight: 800; line-height: 1;
+  letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+.tanto > span {
+  font-size: 9.5px; color: var(--tinta-tenue); text-transform: uppercase;
+  letter-spacing: .1em; font-weight: 800;
+}
+/* El borde punteado dice que eso no es una persona. */
+.renglon.sin-firmar { border-style: dashed; opacity: .78; }
 .reloj {
   text-align: right; padding: 6px 13px; border-radius: 999px;
   background: rgba(var(--velo), .52); backdrop-filter: blur(6px);
@@ -1228,3 +1257,17 @@ button.tarjeta { color: var(--tinta); font: inherit; text-align: left; cursor: p
   background: var(--superficie-alta); color: var(--tinta); border: 2px solid var(--malo); box-shadow: var(--sombra);
 }
 .rechazo p { margin: 0; font-size: 17px; line-height: 1.4; }
+
+/* "Guardado en el teléfono, falta confirmar". NO es el cartel de arriba, y por
+   eso no se le parece: va abajo, angosto, sin borde rojo, sin botón y sin
+   vibrar. El trabajo está hecho; lo único que falta es que el servidor lo
+   acuse. Se va solo. Si se viera como el rechazo, el Bro rehace un trabajo que
+   ya hizo. */
+.pendiente {
+  position: fixed; left: 12px; right: 12px; z-index: 390;
+  bottom: calc(12px + env(safe-area-inset-bottom) + 72px);
+  padding: 11px 15px; border-radius: 14px; text-align: center;
+  background: var(--superficie-alta); color: var(--tinta-suave);
+  border: 1px solid var(--borde-fuerte); box-shadow: var(--sombra);
+  font-size: 13.5px; font-weight: 700;
+}

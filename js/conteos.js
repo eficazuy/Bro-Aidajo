@@ -448,6 +448,69 @@ export async function traerConteo(id) {
   return { conteoId: d.id, ...d.data() };
 }
 
+/**
+ * LAS LÍNEAS QUE SE CONTARON HOY, de donde sale el puntaje de contar.
+ *
+ * Contar no deja movimiento en el libro porque no mueve mercadería, así que el
+ * registro firmado de ese trabajo es la línea: `contadoPor` y `contadoEl`, que
+ * escribe `contarLinea`. El puntaje sale de ahí, y por eso sale firmado por el
+ * que contó y no por el que apretó cerrar.
+ *
+ * Se recorren los conteos que se tocaron hoy y no todas las líneas de la base:
+ * un conteo viejo puede tener miles de líneas y ninguna es de hoy. Un conteo
+ * que se abrió ayer y se sigue contando hoy tiene `tocado` de hoy, así que
+ * entra igual; sus líneas de ayer quedan afuera por la fecha de la línea.
+ */
+export async function lineasContadasDeHoy() {
+  const cero = new Date();
+  cero.setHours(0, 0, 0, 0);
+  const conteos = await getDocs(query(
+    collection(db, 'empresas', EMPRESA.id, 'conteos'),
+    where('tocado', '>=', cero)));
+  const todas = [];
+  for (const c of conteos.docs) {
+    const r = await getDocs(query(lineasDe(c.id), where('contadoEl', '>=', cero)));
+    for (const l of r.docs) todas.push({ conteoId: c.id, lineaId: l.id, ...l.data() });
+  }
+  return todas;
+}
+
+/**
+ * LAS LÍNEAS QUE CONTÓ UNA PERSONA HOY. Es lo que mira el Bro en su chapa.
+ *
+ * Baja SÓLO LAS SUYAS, y eso es lo importante. La primera versión leía todas
+ * las líneas contadas del día para adornar un número arriba de la pantalla.
+ * Eso cuesta datos en un depósito con mala señal, y además dejaba en el caché
+ * del teléfono las líneas de conteos que ese Bro nunca abrió: sin señal su
+ * pantalla las mostraba como si las hubiera visto. Lo cantó el banco de los
+ * conteos, no el ojo, y una pantalla que miente sin señal es de las peores
+ * que hay.
+ *
+ * NO va por collectionGroup aunque sea la consulta obvia. Una regla de grupo
+ * se escribe sobre un comodín de ruta, así que no puede saber de qué empresa
+ * es la línea que está dejando leer: en una base con varias empresas adentro,
+ * eso abre las líneas de todas. Y hay tres subcolecciones que se llaman
+ * `lineas` -conteos, pedidos e importaciones-, así que la consulta de grupo
+ * además barre dos que no son de acá. Se recorren los conteos del día, que son
+ * pocos, y de cada uno se piden sólo las líneas que firmó esta persona.
+ */
+export async function misLineasContadasDeHoy(uid) {
+  if (!uid) return [];
+  const cero = new Date();
+  cero.setHours(0, 0, 0, 0);
+  const conteos = await getDocs(query(cuales(), where('tocado', '>=', cero)));
+  const todas = [];
+  for (const c of conteos.docs) {
+    const r = await getDocs(query(lineasDe(c.id), where('contadoPor.uid', '==', uid)));
+    for (const l of r.docs) {
+      const d = l.data();
+      const cuando = d.contadoEl?.toMillis ? d.contadoEl.toMillis() : Date.parse(d.contadoEl) || 0;
+      if (cuando >= cero.getTime()) todas.push({ conteoId: c.id, lineaId: l.id, ...d });
+    }
+  }
+  return todas;
+}
+
 export async function listarConteos({ paraBro = null } = {}) {
   const r = await getDocs(query(cuales(), orderBy('iniciadoEl', 'desc')));
   const todos = r.docs.map((d) => ({ conteoId: d.id, ...d.data() }));

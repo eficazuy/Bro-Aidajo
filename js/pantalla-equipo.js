@@ -3,6 +3,8 @@
 import { sumarBro, listarMiembros, darDeBaja, direccionDeAlta, codigoDe } from './equipo.js';
 import { dibujar } from './qr.js';
 import { esc, avisar, hoja, vacio } from './ui.js';
+import { movimientosDeHoy } from './stock.js';
+import { contar, enPalabras, PAGA } from './puntaje.js';
 
 export async function pintarEquipo(donde) {
   donde.innerHTML = `
@@ -39,6 +41,19 @@ export async function pintarEquipo(donde) {
 
 async function dibujarGente(donde) {
   const todos = await listarMiembros();
+  // El puntaje no se guarda en el miembro: se deriva del libro de hoy, acá
+  // mismo. Si el libro no se puede leer -sin señal, por ejemplo-, la pantalla
+  // muestra el equipo sin puntajes en vez de no mostrar nada: null no es cero.
+  let puntajes = null;
+  try {
+    const [movs, lineas] = await Promise.all([
+      movimientosDeHoy(),
+      import('./conteos.js').then((m) => m.lineasContadasDeHoy()).catch(() => [])
+    ]);
+    puntajes = contar(movs, lineas);
+  } catch (e) {
+    puntajes = null;
+  }
   const gente = todos.filter((m) => m.rol === 'bro');
   // Los vendedores se muestran aparte y sin QR: entran con correo y
   // contraseña por su propia pantalla, y la cuenta la da Sofisticado. Van acá
@@ -49,7 +64,14 @@ async function dibujarGente(donde) {
     caja.innerHTML = vacio('Todavía no hay nadie en el equipo. El primero que sumes va a ser el Bro 1.');
     return;
   }
-  caja.innerHTML = gente.map((m) => `
+  caja.innerHTML = gente.map((m) => {
+    // Un Bro puede estar conectado en varias terminales, así que su puntaje es
+    // la suma de todos sus uids: la persona es una sola.
+    const suyos = puntajes && (m.uids || []).map((u) => puntajes.find((p) => p.uid === u)).filter(Boolean);
+    const puntos = suyos && suyos.reduce((t, p) => t + p.puntos, 0);
+    const hizo = {};
+    for (const p of suyos || []) for (const [t, v] of Object.entries(p.hizo)) hizo[t] = (hizo[t] || 0) + v;
+    return `
     <div class="renglon">
       <span class="numero ${m.activo ? 'propio' : ''}">Bro ${m.numeroBro}</span>
       <span class="crece">
@@ -57,10 +79,24 @@ async function dibujarGente(donde) {
         <div class="al-pie">${m.activo
           ? (m.uids?.length ? `Conectado en ${m.uids.length} ${m.uids.length === 1 ? 'terminal' : 'terminales'}` : 'Todavía no escaneó su QR')
           : 'Dado de baja. Lo que hizo queda.'}</div>
+        ${puntos ? `<div class="hizo">${enPalabras(hizo).map((h) =>
+          `<span><i>${h.veces}</i> ${esc(h.dice)}</span>`).join('')}</div>` : ''}
       </span>
+      ${puntajes ? `<span class="tanto"><b>${puntos || '—'}</b><span>puntos hoy</span></span>` : ''}
       ${m.activo ? `<button class="boton callado" data-qr="${esc(m.miembroId)}">Su QR</button>
       <button class="boton callado" data-baja="${esc(m.miembroId)}">Dar de baja</button>` : ''}
-    </div>`).join('') + (vendedores.length ? `
+    </div>`;
+  }).join('') + (puntajes?.some((p) => !p.uid) ? `
+    <div class="renglon sin-firmar">
+      <span class="numero">?</span>
+      <span class="crece"><span class="nombre">Sin firmar</span>
+        <div class="al-pie">
+          Movimientos de antes de que el equipo tuviera nombres. No se reparten entre la gente:
+          eso sería inventar quién los hizo.
+        </div>
+      </span>
+      <span class="tanto"><b>${puntajes.find((p) => !p.uid).puntos}</b><span>puntos</span></span>
+    </div>` : '') + (vendedores.length ? `
     <h2 style="margin:28px 0 14px;font-size:17px">Vendedores</h2>
     <p class="al-margen" style="margin:-8px 0 14px">
       Entran por su propia pantalla, con correo y contraseña. Ven sus clientes, sus pedidos y el

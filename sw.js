@@ -1,6 +1,6 @@
 // El service worker. Para sacar una versión nueva se sube este número y se
 // manda el cambio a `main`: si las pruebas pasan, se publica solo.
-const VERSION = '2.18.3';
+const VERSION = '2.19.0';
 
 const CACHE = `bro-aidajo-${VERSION}`;
 
@@ -28,6 +28,7 @@ const LO_BASICO = [
   'js/buscar.js',
   'js/maestros.js',
   'js/stock.js',
+  'js/puntaje.js',
   'js/numeros.js',
   'js/pallets.js',
   // Un inventario se cuenta caminando el depósito, que es donde no hay señal.

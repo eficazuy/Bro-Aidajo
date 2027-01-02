@@ -131,6 +131,31 @@ export async function ir(donde) {
  * nada. Acá elige su ambiente, que es lo único de la plataforma que es suyo y
  * de nadie más, y de acá entra al turno.
  */
+/**
+ * Sus puntos de hoy, al lado de su nombre.
+ *
+ * Sólo aparece si hizo algo. Un "0 puntos" arriba de todo, apenas abre la app a
+ * las seis de la mañana, no informa nada y suena a reproche; y el que usa el
+ * terminal sin haber movido nada todavía no tiene por qué empezar el día
+ * debiendo. Si el libro no se puede leer, no se dibuja: null no es cero.
+ *
+ * Va acá y no en una pantalla propia a propósito. El puntaje no es un lugar
+ * adonde ir: es algo que se mira de reojo mientras se trabaja.
+ */
+async function misPuntos(donde) {
+  if (!donde) return;
+  try {
+    const { movimientosDeHoy } = await import('./stock.js');
+    const { puntosDe } = await import('./puntaje.js');
+    const { misLineasContadasDeHoy } = await import('./conteos.js');
+    const [movs, lineas] = await Promise.all([
+      movimientosDeHoy(), misLineasContadasDeHoy(yo.uid).catch(() => [])
+    ]);
+    const puntos = puntosDe(movs, yo.uid, lineas);
+    if (puntos > 0) donde.textContent = `${puntos} pts hoy`;
+  } catch (e) { /* sin libro no hay puntaje, y no pasa nada */ }
+}
+
 function portada() {
   const puesto = ambientePuesto();
   pintar(`
@@ -204,7 +229,7 @@ function turno() {
         <div class="fila1">
           <button class="chapa" id="ala-portada">
             <span class="numero propio">${esc(String(yo.numeroBro ?? '?'))}</span>
-            <span>${esc(yo.nombre || 'Bro')}</span>
+            <span>${esc(yo.nombre || 'Bro')}<em id="mis-puntos"></em></span>
           </button>
           <div class="reloj" id="reloj"></div>
         </div>
@@ -257,6 +282,7 @@ function turno() {
   pantalla.querySelectorAll('[data-ir]').forEach((b) => { b.onclick = () => ir(b.dataset.ir); });
   pantalla.querySelector('#escanear').onclick = () => ir('escanear');
   pantalla.querySelector('#ala-portada').onclick = () => ir('portada');
+  misPuntos(pantalla.querySelector('#mis-puntos'));
   pantalla.querySelector('#aprender').onclick = () => ir('aprender');
   engancharBarra();
   const pararElReloj = relojEnVivo(pantalla.querySelector('#reloj'), { corto: true });
@@ -375,32 +401,51 @@ function aprender() {
 }
 
 // ------------------------------------------------------------------ arranque
-async function arrancar(usuario) {
-  // 1. Llega con el QR de su alta: se engancha este aparato a la persona.
-  if (codigo) {
-    try {
-      await engancharEsteAparato(usuario.uid, codigo);
-      // Hay que volver a preguntar quién soy, aunque el alta ya devolvió los
-      // datos: ES ESA LLAMADA la que deja la firma a mano para los
-      // movimientos. Sin esto, el Bro recién dado de alta no puede mover nada
-      // hasta que cierre y vuelva a abrir, y el cartel que ve ("no se sabe
-      // quién sos") no le dice nada.
-      yo = await quienSoy(usuario.uid);
-      sacarDeLaDireccion('q');
-      await ir('turno');
-      return;
-    } catch (e) {
-      pedileElQR(e.message);
-      return;
-    }
-  }
-
-  yo = await quienSoy(usuario.uid);
-  if (!yo || yo.rol !== 'bro') { pedileElQR(); return; }
-
+/**
+ * LOS AVISOS Y EL CIERRE DE TAREAS, que valen para los DOS caminos de entrada.
+ *
+ * Estaban sueltos adentro de `arrancar`, después del camino del QR, que vuelve
+ * antes de llegar. O sea que al Bro recién dado de alta -que es como entra
+ * siempre la primera vez- no le funcionaba ninguna de las tres cosas hasta que
+ * cerraba la app y la volvía a abrir: no veía que algo no había quedado
+ * guardado, no veía que algo faltaba confirmar, y sus tareas no se le cerraban
+ * solas con el trabajo. Lo encontró el banco de los pendientes.
+ */
+async function engancharLosAvisos() {
   // LO QUE LA BASE RECHAZA SE DICE, Y QUEDA HASTA QUE ALGUIEN LO CIERRE. El
   // que trabajó sin señal ya está en otro pasillo: si no se entera, cree que
   // movió un pallet que sigue donde estaba.
+  // GUARDADO EN EL TELÉFONO, FALTA CONFIRMAR. No es un error: el trabajo está
+  // hecho. Se dice en voz baja -una franja, sin vibrar y sin botón- y se va
+  // sola cuando el servidor confirma. Lo que no puede pasar es que el Bro se
+  // vaya del rack creyendo que el encargado ya lo ve.
+  const { alQuedarPendiente } = await import('./stock.js');
+  alQuedarPendiente((que, listo) => {
+    let franja = document.querySelector('.pendiente');
+    if (!franja) {
+      franja = document.createElement('div');
+      franja.className = 'pendiente';
+      franja.setAttribute('role', 'status');
+      document.body.appendChild(franja);
+    }
+    franja.dataset.cuantos = String(Number(franja.dataset.cuantos || 0) + 1);
+    const deQue = que?.palletId || que?.hacia?.pallet || que?.sku || '';
+    franja.textContent = franja.dataset.cuantos === '1'
+      ? `Guardado en el teléfono, falta confirmar${deQue ? `: ${deQue}` : ''}`
+      : `Guardado en el teléfono, falta confirmar: ${franja.dataset.cuantos} cosas`;
+    const menos = () => {
+      const quedan = Number(franja.dataset.cuantos || 1) - 1;
+      franja.dataset.cuantos = String(quedan);
+      if (quedan <= 0) franja.remove();
+      else franja.textContent = quedan === 1
+        ? 'Guardado en el teléfono, falta confirmar'
+        : `Guardado en el teléfono, falta confirmar: ${quedan} cosas`;
+    };
+    // Si falló, se va igual: de eso avisa el cartel de "no quedó guardado",
+    // que es otra cosa y se dice fuerte.
+    listo.then(menos, menos);
+  });
+
   const { alFallarUnaEscritura } = await import('./stock.js');
   alFallarUnaEscritura((e, que) => {
     const caja = document.createElement('div');
@@ -429,6 +474,33 @@ async function arrancar(usuario) {
       vigilarElTrabajo(yo);
     } catch { /* las tareas se siguen viendo y cerrando a mano */ }
   }
+}
+
+async function arrancar(usuario) {
+  // 1. Llega con el QR de su alta: se engancha este aparato a la persona.
+  if (codigo) {
+    try {
+      await engancharEsteAparato(usuario.uid, codigo);
+      // Hay que volver a preguntar quién soy, aunque el alta ya devolvió los
+      // datos: ES ESA LLAMADA la que deja la firma a mano para los
+      // movimientos. Sin esto, el Bro recién dado de alta no puede mover nada
+      // hasta que cierre y vuelva a abrir, y el cartel que ve ("no se sabe
+      // quién sos") no le dice nada.
+      yo = await quienSoy(usuario.uid);
+      sacarDeLaDireccion('q');
+      await engancharLosAvisos();
+      await ir('turno');
+      return;
+    } catch (e) {
+      pedileElQR(e.message);
+      return;
+    }
+  }
+
+  yo = await quienSoy(usuario.uid);
+  if (!yo || yo.rol !== 'bro') { pedileElQR(); return; }
+
+  await engancharLosAvisos();
 
   // 2. Llega con la etiqueta de un pallet o de una posición pegada en el
   //    rack: se abre eso directo, sin pasar por el menú.
