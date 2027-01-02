@@ -141,9 +141,35 @@ export function enFilas(filas, mapa) {
  * dos reglas parecidas es como se termina con una planilla que entiende 1.000
  * de una manera y una pantalla de otra.
  */
-export function numeroDe(texto, unidadBase = 'KG') {
+export function numeroDe(texto, unidadBase = 'KG', puntoEsDecimal = false) {
+  return conDuda(texto, unidadBase, puntoEsDecimal).cantidad;
+}
+
+/**
+ * LO MISMO, PERO DEVOLVIENDO LA DUDA.
+ *
+ * Acá el punto separa los miles, así que "1.250" kilos son mil doscientos
+ * cincuenta. Y a veces lo son: un pallet de mil doscientos cincuenta kilos
+ * existe. Pero una caja de un kilo y cuarto escrita así por un proveedor que
+ * usa la coma al revés también existe, y entra mil veces más pesada. Las dos
+ * lecturas son plausibles y NINGUNA SE ADIVINA DESDE EL NÚMERO.
+ *
+ * `leerCantidad` ya sabía dudar desde la Etapa 1, pero acá la duda se tiraba a
+ * la basura y se guardaba la primera lectura en silencio, que es la peor de
+ * las dos salidas: un peso mil veces más grande no rompe nada hasta el día que
+ * alguien arma un pallet con él.
+ *
+ * Con `puntoEsDecimal` en true se lee al revés, que es lo que se hace cuando
+ * la persona ya contestó: el punto pasa a coma y lo lee el mismo lector de
+ * siempre, porque acá hay UNA SOLA forma de leer un número.
+ */
+export function conDuda(texto, unidadBase = 'KG', puntoEsDecimal = false) {
   const t = String(texto ?? '').trim();
-  if (t === '') return null; // null no es cero: es "no me lo dijeron"
-  const { cantidad } = leerCantidad(t, unidadBase);
-  return cantidad;
+  if (t === '') return { cantidad: null, pregunta: null }; // null no es cero: es "no me lo dijeron"
+  if (puntoEsDecimal && /^-?\d+\.\d+$/.test(t)) {
+    const { cantidad } = leerCantidad(t.replace('.', ','), unidadBase);
+    return { cantidad, pregunta: null };
+  }
+  const { cantidad, pregunta } = leerCantidad(t, unidadBase);
+  return { cantidad, pregunta: pregunta || null };
 }

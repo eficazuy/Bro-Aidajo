@@ -67,7 +67,7 @@ function laLista(donde) {
     cual: 'productos',
     titulo: 'Subir el maestro de productos',
     modelo: () => bajarCSV('modelo-productos.csv', modeloDeProductos()),
-    mirar: (texto) => mirarPlanilla(texto, 'productos'),
+    mirar: (texto, comoSeLee) => mirarPlanilla(texto, 'productos', null, comoSeLee),
     importar: importarProductos,
     alTerminar: () => pintarProductos(donde)
   });
