@@ -8,7 +8,6 @@ import { contar, enPalabras, PAGA } from './puntaje.js';
 
 export async function pintarEquipo(donde) {
   donde.innerHTML = `
-    <h1>El equipo</h1>
     <p class="bajada">
       Cada Bro tiene número, no cargo. El número no se reusa: si el Bro 2 se va, el que entra es el Bro 4,
       así lo que hizo cada uno queda firmado por quien lo hizo.

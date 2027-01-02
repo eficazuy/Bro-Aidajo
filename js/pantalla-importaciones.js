@@ -29,7 +29,6 @@ export async function pintarImportaciones(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Cargas</h1>
         <p class="bajada">
           Controlar una carga no es ingresarla. El Bro cuenta en el muelle y cierra; la mercadería
           entra al stock recién cuando vos lo aprobás, y entra <strong>lo que se contó</strong>,

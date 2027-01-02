@@ -31,7 +31,6 @@ export async function pintarPicking(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Huecos de picking</h1>
         <p class="bajada">
           Los huecos de donde se prepara, y cuáles se están quedando sin mercadería.
           <strong>Nada se mueve solo</strong>: acá se ve qué falta y vos mandás la tarea, porque

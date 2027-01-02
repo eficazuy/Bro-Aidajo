@@ -22,7 +22,6 @@ export async function pintarPallets(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Pallets</h1>
         <p class="bajada">
           Cada uno lleva su número, quién lo armó y cuándo. El número no se reusa: si P-0007 se
           desarma, el que sigue es el P-0008, porque la etiqueta vieja puede seguir pegada en una tarima.

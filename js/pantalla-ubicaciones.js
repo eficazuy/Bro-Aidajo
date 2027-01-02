@@ -18,7 +18,6 @@ export async function pintarUbicaciones(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Posiciones</h1>
         <p class="bajada">
           El formato lo ponés vos: <code>03-12-B-02</code>, <code>1C2</code>, <code>MUELLE 1</code> o <code>CÁMARA</code>.
           Las vacías también se cargan, porque son las que dicen dónde hay lugar.

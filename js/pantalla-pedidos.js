@@ -46,7 +46,6 @@ export async function pintarPedidos(donde, quienSoyYo) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Pedidos</h1>
         <p class="bajada">
           Un pedido se edita libremente hasta que alguien empieza a caminar el depósito. De ahí
           en adelante cada cambio es un viaje más de una persona, así que lo autorizás vos y

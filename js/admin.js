@@ -148,7 +148,7 @@ const DIBUJOS = {
 };
 
 const TODAS = [
-  { id: 'hoy', nombre: 'Hoy', traer: () => import('./pantalla-tablero.js').then((m) => m.pintarTablero) },
+  { id: 'hoy', grupo: 'Hoy', nombre: 'El depósito', traer: () => import('./pantalla-tablero.js').then((m) => m.pintarTablero) },
   { id: 'productos', grupo: 'La mercadería', nombre: 'Productos', traer: () => import('./pantalla-productos.js').then((m) => m.pintarProductos) },
   { id: 'ubicaciones', grupo: 'La mercadería', nombre: 'Posiciones', traer: () => import('./pantalla-ubicaciones.js').then((m) => m.pintarUbicaciones) },
   { id: 'stock', grupo: 'La mercadería', nombre: 'Lo que hay', traer: () => import('./pantalla-existencias.js').then((m) => m.pintarExistencias) },
@@ -175,6 +175,128 @@ const TODAS = [
  */
 const PANTALLAS = TODAS.filter((p) => !p.modulo || MODULOS[p.modulo]);
 
+// Los dos dibujos que usa el armazón. Van acá y no en el HTML para que no se
+// repitan en cada pantalla.
+const SONIDOS = {
+  play: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+  pausa: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z"/></svg>',
+  lupa: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>'
+};
+
+/**
+ * LA CORREDERA: el fondo del botón activo, que se DESLIZA de uno a otro.
+ *
+ * Antes el activo era una pastilla naranja maciza. Llenaba de color el
+ * costado, peleaba con el acento de los botones de la pantalla -que es el que
+ * de verdad hay que mirar- y no contaba de dónde venías. Ahora es un panel
+ * tenue con una rayita del acento al costado, y se mueve: en un menú de doce
+ * ver el recuadro viajar dice dónde estás mejor que cualquier color.
+ *
+ * Se posiciona midiendo el botón, no con CSS, porque los grupos tienen títulos
+ * en el medio y las alturas no son parejas.
+ */
+function correrLaCorredera() {
+  const nav = pantalla.querySelector('.nav');
+  const corredera = nav?.querySelector('.corredera');
+  const activo = nav?.querySelector('[aria-current="true"]');
+  if (!nav || !corredera || !activo) return;
+  corredera.hidden = false;
+  corredera.style.height = `${activo.offsetHeight}px`;
+  corredera.style.transform = `translateY(${activo.offsetTop - nav.offsetTop}px)`;
+}
+
+/**
+ * LA RADIO EN EL COSTADO. Es la misma que la del Bro, del mismo módulo, así
+ * que lo que suena en el depósito es lo que suena en la oficina.
+ *
+ * No tiene pantalla propia ni lista de emisoras: toca y corta, nada más. El
+ * encargado que quiera cambiar de emisora lo hace una vez y se acuerda; poner
+ * acá las cuatro sería pedirle que elija todos los días.
+ */
+async function engancharLaRadio() {
+  const chapa = $('#fm');
+  if (!chapa) return;
+  const { cualEs, radioElegida, queSuena, tocarOCortar, alCambiarLaRadio } = await import('./radio.js');
+  const dibujar = () => {
+    const suena = queSuena();
+    const r = cualEs(suena || radioElegida());
+    chapa.classList.toggle('suena', !!suena);
+    chapa.querySelector('.play').innerHTML = suena ? SONIDOS.pausa : SONIDOS.play;
+    chapa.querySelector('#fm-nombre').textContent = r.nombre;
+    chapa.querySelector('#fm-donde').textContent = suena ? r.donde : 'Tocá para oír';
+  };
+  alCambiarLaRadio(dibujar);
+  chapa.onclick = () => tocarOCortar();
+  dibujar();
+}
+
+/**
+ * CLARO Y OSCURO, y se acuerda.
+ *
+ * Son dos depósitos distintos: el que trabaja de noche con la persiana baja y
+ * el que tiene la oficina con ventana al sol. Obligar a uno de los dos a la
+ * pantalla del otro es pedirle que entrecierre los ojos ocho horas.
+ *
+ * Queda en el aparato y no en la base, igual que el ambiente del Bro: es de la
+ * pantalla donde se está mirando, no de la persona, y así se aplica antes de
+ * que haya señal.
+ */
+const DONDE_EL_MODO = 'bro-modo';
+function modoPuesto() {
+  try { return localStorage.getItem(DONDE_EL_MODO) === 'claro' ? 'claro' : 'oscuro'; } catch { return 'oscuro'; }
+}
+function ponerModo(cual) {
+  const modo = cual === 'claro' ? 'claro' : 'oscuro';
+  document.documentElement.dataset.modo = modo;
+  try { localStorage.setItem(DONDE_EL_MODO, modo); } catch { /* se ve igual hasta que cierre */ }
+  pantalla.querySelectorAll('#llave button').forEach((b) => {
+    b.classList.toggle('si', b.dataset.modo === modo);
+  });
+  // La barra del sistema operativo también cambia: si no, queda un marco de
+  // otro color arriba y se ve mal hecho.
+  const fondo = getComputedStyle(document.documentElement).getPropertyValue('--fondo').trim();
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', fondo || '#12100D');
+  return modo;
+}
+function engancharLaLlave() {
+  pantalla.querySelectorAll('#llave button').forEach((b) => {
+    b.onclick = () => ponerModo(b.dataset.modo);
+  });
+  ponerModo(modoPuesto());
+}
+
+/**
+ * EL BUSCADOR DE ARRIBA: uno solo, para todo.
+ *
+ * En el depósito no se sabe de antemano qué se tiene en la mano, y en la
+ * oficina tampoco: el que busca "CER-473" no quiere elegir primero si eso es
+ * un producto, una posición o un pallet. Es el mismo criterio que la cámara
+ * del Bro, que tiene una sola puerta.
+ *
+ * Por ahora lleva a la pantalla que corresponde con lo escrito puesto; el
+ * resultado mezclado entre módulos entra cuando haya con qué probarlo.
+ */
+function engancharElBuscador() {
+  const campo = $('#buscar-todo');
+  if (!campo) return;
+  campo.onkeydown = (e) => {
+    if (e.key !== 'Enter') return;
+    const q = campo.value.trim();
+    if (!q) return;
+    // Una posición se escribe 01-02-A-03; lo demás se busca en productos, que
+    // es donde está el código de barras y el SKU.
+    ir(/^\d{2}-\d{2}-[A-Za-z]-\d{2}$/.test(q) ? 'ubicaciones' : 'productos');
+    // La pantalla se dibuja después, así que el texto se le pasa cuando ya está.
+    setTimeout(() => {
+      const suyo = $('#buscar');
+      if (!suyo) return;
+      suyo.value = q;
+      suyo.dispatchEvent(new Event('input', { bubbles: true }));
+      suyo.focus();
+    }, 260);
+  };
+}
+
 async function tablero() {
   // La navegación va de costado y no arriba: doce pantallas no entran a lo
   // ancho de una laptop, y partidas en dos renglones empujan el trabajo para
@@ -192,8 +314,13 @@ async function tablero() {
     <div class="tablero">
       <div class="fondo"><div class="capa"></div><div class="capa"></div><div class="velo"></div></div>
       <aside class="costado">
-        <p class="marca">Bro<i>\u00b0</i><small>Aidajo</small></p>
-        <nav class="nav">${botones}</nav>
+        <p class="marca">Bro<i>\u00b0</i><small>Sofisticado</small></p>
+        <nav class="nav"><span class="corredera" hidden></span>${botones}</nav>
+        <button class="fm" id="fm" type="button" aria-label="La radio">
+          <span class="play">${SONIDOS.play}</span>
+          <span class="fm-que"><b id="fm-nombre"></b><span id="fm-donde"></span></span>
+          <span class="ondas"><i></i><i></i><i></i><i></i></span>
+        </button>
         <div class="yo">
           <span class="numero propio">${esc((yo.nombre || 'E').trim().charAt(0).toUpperCase())}</span>
           <span class="crece"><strong>${esc(yo.nombre || 'Encargado')}</strong><span class="al-pie">Administra</span></span>
@@ -201,16 +328,28 @@ async function tablero() {
         </div>
       </aside>
       <div class="lo-de-trabajar">
+        <header class="cabecera">
+          <h1 id="titulo">Hoy</h1>
+          <div class="derecha">
+            <span class="reloj" id="reloj"></span>
+            <label class="buscar">
+              ${SONIDOS.lupa}
+              <input id="buscar-todo" type="search" placeholder="Buscar lo que sea" aria-label="Buscar">
+            </label>
+          </div>
+        </header>
         <div id="rechazado" class="aviso malo" style="margin:20px 32px 0" hidden></div>
         <main class="pagina" id="donde"></main>
-        <footer class="pie">
-          <span><strong>Bro<i>\u00b0</i> Sofisticado</strong></span>
-          <span class="reloj" id="reloj"></span>
-        </footer>
+      </div>
+      <div class="llave" id="llave">
+        <button data-modo="oscuro">Oscuro</button><button data-modo="claro">Claro</button>
       </div>
     </div>`);
 
   relojEnVivo($('#reloj'));
+  engancharLaRadio();
+  engancharLaLlave();
+  engancharElBuscador();
 
   // Lo que el teléfono guardó y el servidor después rechazó no puede quedar en
   // silencio: el que lo hizo se fue a seguir trabajando creyendo que estaba.
@@ -268,6 +407,9 @@ async function ir(entero) {
   pantalla.querySelectorAll('[data-ir]').forEach((b) => {
     b.setAttribute('aria-current', String(b.dataset.ir === cual.id));
   });
+  correrLaCorredera();
+  const t = $('#titulo');
+  if (t) t.textContent = cual.nombre;
   // CADA PANTALLA SE DIBUJA EN SU PROPIO LIENZO.
   //
   // Antes todas escribían adentro del mismo <main>. Una acción que termina
@@ -289,6 +431,8 @@ async function ir(entero) {
   const soltar = await pintarla(donde, arg);
   if (typeof soltar === 'function') soltarLoAnterior = soltar;
 }
+
+
 
 // ------------------------------------------------------------------ arranque
 if (!operativa) {

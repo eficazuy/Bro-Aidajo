@@ -29,7 +29,6 @@ export async function pintarConteos(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Inventarios</h1>
         <p class="bajada">
           Contar es averiguar; ajustar es decidir. El piso cuenta desde el celular y vos
           resolvés las diferencias de a una: una que no se recontó, o una que alguien movió

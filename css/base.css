@@ -969,7 +969,24 @@ select:focus, input[type='date']:focus { outline: none; border-color: var(--acen
   width: 19px; height: 19px; flex-shrink: 0; stroke: currentColor; fill: none;
   stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round;
 }
-.costado .nav button[aria-current='true'] { background: var(--acento); color: var(--sobre-acento); }
+/* EL ACTIVO NO ES UNA PASTILLA NARANJA MACIZA.
+   Llenaba el costado de color, le peleaba el acento a los botones de la
+   pantalla -que son los que de verdad hay que mirar- y no contaba de dónde
+   venías. Ahora es texto fuerte con el ícono en el acento, y el fondo lo pone
+   la corredera, que se desliza de un botón al otro. */
+.costado .nav button { position: relative; z-index: 1; background: none; }
+.costado .nav button[aria-current='true'] { color: var(--tinta); font-weight: 800; }
+.costado .nav button[aria-current='true'] svg { color: var(--acento); stroke: var(--acento); }
+.costado .nav { position: relative; }
+.corredera {
+  position: absolute; left: 0; right: 0; top: 0; z-index: 0; border-radius: 14px;
+  background: var(--superficie-alta); pointer-events: none;
+  transition: transform .34s var(--curva), height .34s var(--curva);
+}
+.corredera::before {
+  content: ''; position: absolute; left: -15px; top: 8px; bottom: 8px; width: 3px;
+  border-radius: 0 3px 3px 0; background: var(--acento);
+}
 .costado .nav .grupo {
   font-size: 10px; letter-spacing: .18em; text-transform: uppercase;
   color: var(--tinta-tenue); padding: 15px 12px 6px; font-weight: 800;
@@ -988,6 +1005,98 @@ select:focus, input[type='date']:focus { outline: none; border-color: var(--acen
   padding: 16px 32px 20px; margin-top: 24px; border-top: 1px solid var(--borde);
   color: var(--tinta-tenue); font-size: 12.5px;
 }
+
+/* ===================================================== LA CABECERA DEL ADMIN
+   Antes el título flotaba arriba de la pantalla y la hora estaba abajo de
+   todo, en doce pixeles. Ahora hay una barra: dónde estás a la izquierda, los
+   números de esa pantalla al lado, y a la derecha la hora y el buscador, que
+   están SIEMPRE en el mismo lugar en las doce pantallas. */
+.cabecera {
+  display: flex; align-items: center; gap: 18px; padding: 14px 26px; flex: none;
+  border-bottom: 1px solid var(--borde); position: sticky; top: 0; z-index: 12;
+  background: color-mix(in srgb, var(--fondo) 80%, transparent); backdrop-filter: blur(14px);
+}
+.cabecera h1 {
+  font-family: 'Outfit', sans-serif; font-size: 23px; font-weight: 800; margin: 0;
+  letter-spacing: -.02em; white-space: nowrap;
+}
+.cifras { display: flex; gap: 22px; padding-left: 20px; border-left: 1px solid var(--borde); }
+.cifras:empty { display: none; }
+.cifras .cifra b {
+  font-family: 'Outfit', sans-serif; font-size: 21px; font-weight: 800; display: block;
+  line-height: 1; letter-spacing: -.02em; font-variant-numeric: tabular-nums;
+}
+.cifras .cifra span {
+  font-size: 9.5px; color: var(--tinta-tenue); text-transform: uppercase;
+  letter-spacing: .11em; font-weight: 800; display: block; margin-top: 3px;
+}
+.cifras .cifra.ojo b { color: var(--acento-claro); }
+.cabecera .derecha { margin-left: auto; display: flex; gap: 12px; align-items: center; }
+
+/* EL RELOJ EN CÁPSULA, arriba a la derecha, como el del turno del Bro.
+   La app sabe qué hora es y lo dice donde se mira, no en el pie. */
+.cabecera .reloj {
+  text-align: right; line-height: 1.05; background: none; padding: 0;
+  display: block; white-space: nowrap;
+}
+.cabecera .reloj b {
+  font-family: 'Outfit', sans-serif; font-size: 16px; font-weight: 800; display: block;
+  font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: var(--tinta);
+}
+.cabecera .reloj span { font-size: 10px; color: var(--tinta-tenue); font-weight: 700; }
+
+.buscar {
+  display: flex; align-items: center; gap: 8px; background: var(--superficie);
+  border: 1px solid var(--borde); border-radius: 12px; padding: 0 12px; height: 36px; width: 210px;
+  transition: border-color .2s, width .3s var(--curva);
+}
+.buscar:focus-within { border-color: var(--acento); width: 260px; }
+.buscar input { background: none; border: 0; color: var(--tinta); font: inherit; font-size: 13.5px; width: 100%; outline: none; }
+.buscar input::-webkit-search-cancel-button { filter: invert(.6); }
+.buscar svg { width: 15px; height: 15px; color: var(--tinta-tenue); flex: none; }
+
+/* LA RADIO EN EL COSTADO. El encargado pasa ocho horas acá igual que el Bro,
+   y hasta ahora le dimos un archivador. Es la misma app. */
+.fm {
+  margin-top: auto; border-radius: 16px; background: var(--superficie);
+  border: 1px solid var(--borde); padding: 10px 11px; display: flex; align-items: center;
+  gap: 10px; cursor: pointer; width: 100%; text-align: left; color: var(--tinta);
+  font: inherit; transition: border-color .2s;
+}
+.fm:hover { border-color: var(--borde-fuerte); }
+.fm .play {
+  width: 32px; height: 32px; border-radius: 50%; background: var(--acento); flex: none;
+  display: grid; place-items: center; color: var(--sobre-acento);
+  transition: transform .16s var(--curva);
+}
+.fm:hover .play { transform: scale(1.07); }
+.fm .play svg { width: 14px; height: 14px; }
+.fm-que { min-width: 0; flex: 1; }
+.fm-que b { display: block; font-size: 12.5px; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fm-que > span { display: block; font-size: 10px; color: var(--tinta-tenue); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Las barritas sólo se mueven si de verdad está sonando: un ecualizador que
+   baila con la radio cortada es la app mintiendo por adorno. */
+.ondas { display: flex; gap: 2px; align-items: flex-end; height: 15px; flex: none; }
+.ondas i { width: 2.5px; background: var(--acento); border-radius: 2px; height: 4px; }
+.fm.suena .ondas i { animation: onda .9s ease-in-out infinite alternate; }
+.fm.suena .ondas i:nth-child(2) { animation-delay: .18s; }
+.fm.suena .ondas i:nth-child(3) { animation-delay: .36s; }
+.fm.suena .ondas i:nth-child(4) { animation-delay: .1s; }
+@keyframes onda { from { height: 3px; } to { height: 15px; } }
+
+/* LA LLAVE DE CLARO Y OSCURO. Dos depósitos distintos: el que trabaja con la
+   persiana baja y el que tiene la oficina al sol. */
+.llave {
+  position: fixed; right: 18px; bottom: 18px; z-index: 20; display: flex;
+  border: 1px solid var(--borde-fuerte); border-radius: 12px; overflow: hidden;
+  background: color-mix(in srgb, var(--superficie) 90%, transparent);
+  backdrop-filter: blur(12px); box-shadow: var(--sombra);
+}
+.llave button {
+  border: 0; background: none; color: var(--tinta-suave); font: inherit;
+  font-size: 12.5px; font-weight: 800; padding: 8px 15px; cursor: pointer;
+}
+.llave button.si { background: var(--acento); color: var(--sobre-acento); }
 .pie strong { font-family: 'Outfit', sans-serif; color: var(--tinta-suave); font-size: 13.5px; }
 .pie i { font-style: normal; color: var(--acento); }
 .pie .reloj { display: flex; align-items: baseline; gap: 8px; background: none; padding: 0; }
@@ -1286,4 +1395,65 @@ button.tarjeta { color: var(--tinta); font: inherit; text-align: left; cursor: p
 }
 .tarjeta.duda .dos .boton em {
   font-style: normal; font-size: 12.5px; font-weight: 600; color: var(--tinta-suave);
+}
+
+
+/* ===================================== LO QUE LA CABECERA LE SACÓ A LA PÁGINA
+   El nombre de la pantalla está arriba, en la barra, así que acá abajo ya no
+   se repite. Lo que queda -la explicación y los números- deja de ser un
+   titular de cuarenta píxeles con tres tarjetas gigantes y pasa a ser una
+   línea y una fila de números: en una laptop, el trabajo tiene que empezar
+   arriba del pliegue y no abajo. */
+.tablero .pagina { padding-top: 16px; }
+.tablero .titulo-con-acciones { align-items: center; gap: 16px; margin-bottom: 4px; }
+.tablero .pagina .bajada {
+  font-size: 13px; color: var(--tinta-tenue); margin: 0; max-width: 78ch; line-height: 1.4;
+}
+/* En el documento no puede haber dos veces el mismo id: el que gana es el
+   primero y el otro deja de existir para quien lo busque. La cabecera tuvo un
+   hueco llamado #cifras y se comió el del tablero, que ya se llamaba así. Se
+   sacó el hueco, que además había quedado sin uso. */
+
+/* Los números de la pantalla: una fila chata, sin caja y sin sombra. El dato
+   se lee igual de grande; lo que se fue es el cartón que lo rodeaba. */
+.tablero .pagina .tarjetas,
+.tablero .pagina #resumen {
+  display: flex; flex-wrap: wrap; gap: 0; margin: 14px 0 16px !important;
+  /* Que la tira mida lo que miden los números y no todo el ancho: una caja
+     vacía a la derecha de un dato parece un dato que falta. */
+  width: fit-content; max-width: 100%;
+  border: 1px solid var(--borde); border-radius: 14px; overflow: hidden;
+  background: color-mix(in srgb, var(--superficie) 70%, transparent);
+  backdrop-filter: blur(14px);
+}
+.tablero .pagina .tarjetas > .tarjeta.cifra,
+.tablero .pagina #resumen > .tarjeta.cifra {
+  padding: 11px 20px !important; border: 0 !important; border-radius: 0 !important;
+  background: none !important; box-shadow: none !important; flex: 0 0 auto;
+  border-right: 1px solid var(--borde) !important;
+}
+.tablero .pagina .tarjetas > .tarjeta.cifra:last-child,
+.tablero .pagina #resumen > .tarjeta.cifra:last-child { border-right: 0 !important; }
+.tablero .pagina .tarjetas .cifra .dato,
+.tablero .pagina #resumen .cifra .dato { font-size: 25px; line-height: 1.05; }
+.tablero .pagina .tarjetas .cifra .rotulo,
+.tablero .pagina #resumen .cifra .rotulo {
+  font-size: 9.5px; letter-spacing: .11em; text-transform: uppercase;
+  font-weight: 800; color: var(--tinta-tenue); margin-top: 3px;
+}
+
+/* Las filas de la lista entran de a una, no todas de golpe: se ve que la
+   pantalla se armó y no que apareció. Es el mismo gesto del Bro. */
+.tablero .lista > * { animation: asomar .38s var(--curva) both; }
+.tablero .lista > *:nth-child(1) { animation-delay: .02s; }
+.tablero .lista > *:nth-child(2) { animation-delay: .05s; }
+.tablero .lista > *:nth-child(3) { animation-delay: .08s; }
+.tablero .lista > *:nth-child(4) { animation-delay: .11s; }
+.tablero .lista > *:nth-child(5) { animation-delay: .14s; }
+.tablero .lista > *:nth-child(6) { animation-delay: .17s; }
+.tablero .lista > *:nth-child(n+7) { animation-delay: .2s; }
+@keyframes asomar { from { opacity: 0; transform: translateY(9px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .tablero .lista > * { animation: none; }
+  .corredera { transition: none; }
 }

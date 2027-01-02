@@ -24,7 +24,6 @@ export async function pintarTareas(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Tareas</h1>
         <p class="bajada">
           Lo que mandás a hacer. <strong>La tarea se cierra con el trabajo</strong>, no con un
           tilde: cuando el movimiento que la cumple se escribe, se cierra sola y firmada por

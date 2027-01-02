@@ -37,7 +37,6 @@ export async function pintarClientes(donde) {
   donde.innerHTML = `
     <div class="titulo-con-acciones">
       <div>
-        <h1>Clientes</h1>
         <p class="bajada">
           A quién se le vende. Un cliente entrega en más de un lado -la casa central, la
           sucursal, la obra-, así que las direcciones son una lista y no una línea.
