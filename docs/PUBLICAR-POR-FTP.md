@@ -1,5 +1,22 @@
 # Cómo se publica, y cómo se arma un cliente nuevo
 
+## 0. La instalación de Sofisticado se publica sola
+
+`sofisticado.uy/bro` **no se sube por FTP**. Se manda el cambio a la rama `main` y:
+
+1. GitHub corre todo el banco de pruebas con el emulador y las reglas de verdad.
+2. Si pasa, copia el contenido de `publico/` a la rama `publicado`. Esa rama no se toca a mano.
+3. El hosting tiene esa rama instalada en `/bro` (panel → Mi Sitio Web → GIT) y la baja.
+
+Si una prueba falla, no se publica y el sitio sigue como estaba. **Hay que subir `VERSION` en
+`publico/sw.js`** cada vez que cambia algo de `publico/`: si no, la publicación se frena sola.
+
+No se suben archivos sueltos a `/bro` por FTP: el hosting los compara contra la rama y el próximo
+cambio puede no entrar. Las reglas y los índices de Firestore se siguen publicando aparte, en la
+consola de Firebase, y van **antes** que el código que los necesita.
+
+Lo que sigue vale para las instalaciones de otros clientes, que van por FTP.
+
 ## 1. Publicar
 
 Se sube **el contenido de `publico/`** por FTP, a la raíz del sitio o a una carpeta propia

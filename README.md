@@ -25,7 +25,9 @@ Reusa la Firebase del proyecto Bro°. La versión anterior queda discontinuada.
 
 ## Cómo se publica
 
-Por FTP, tal cual, sin compilar nada. **Se sube el contenido de `publico/`**, no la carpeta
+`sofisticado.uy/bro` se publica sola: se manda el cambio a `main` y, si las pruebas pasan, sale.
+
+Las instalaciones de otros clientes van por FTP, tal cual, sin compilar nada. **Se sube el contenido de `publico/`**, no la carpeta
 entera y no el repositorio. Todas las rutas son relativas, así que anda en la raíz del dominio
 o en una subcarpeta, indistinto.
 

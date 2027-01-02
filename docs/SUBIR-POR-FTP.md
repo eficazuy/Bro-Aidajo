@@ -1,5 +1,8 @@
 # Subir la plataforma por FTP
 
+> `sofisticado.uy/bro` ya no va por FTP: se publica sola desde `main`. Ver
+> [`PUBLICAR-POR-FTP.md`](PUBLICAR-POR-FTP.md), punto 0. Esto queda para otras instalaciones.
+
 Lo que va al hosting es **el contenido de `publico/`**, nada más. Ni `pruebas/`,
 ni `docs/`, ni `firebase/`, ni `clientes/`: eso es del desarrollo y no tiene por
 qué estar en un servidor público.
