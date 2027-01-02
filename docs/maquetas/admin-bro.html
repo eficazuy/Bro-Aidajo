@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin con flow — maqueta</title>
+<style>
+@font-face{font-family:'Outfit';src:url('../../publico/fonts/outfit.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Manrope';src:url('../../publico/fonts/manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
+
+/* ======================================================= LOS DOS MODOS
+   Mismo naranja, mismo carbón. Lo que se da vuelta es quién es fondo y
+   quién tinta, y CUÁNTO velo lleva la foto para que el texto se lea. */
+:root{
+  --fondo:#12100D; --superficie:#1B1814; --superficie-alta:#221E19;
+  --borde:rgba(255,238,220,.10); --borde-fuerte:rgba(255,238,220,.20);
+  --tinta:#FBF4EA; --tinta-suave:#CFC4B6; --tinta-tenue:#A2978A;
+  --acento:#E8671C; --acento-lee:#FF9A52; --sobre-acento:#190B02;
+  --bien:#5FC08E; --malo:#E8705A;
+  --paisaje:url('../../publico/img/temas/conteo.webp');
+  --velo:18,16,13;
+  --velo-1:.80; --velo-2:.93;      /* arriba / abajo del degradé */
+  --panel:rgba(27,24,20,.72);      /* los paneles dejan pasar la foto */
+  --panel-alto:rgba(34,30,25,.90);
+  --costado:rgba(9,8,6,.86);
+  --raya:rgba(255,238,220,.06);
+}
+[data-modo='claro']{
+  --fondo:#F6F3EE; --superficie:#FFFFFF; --superficie-alta:#FFFFFF;
+  --borde:rgba(25,11,2,.12); --borde-fuerte:rgba(25,11,2,.24);
+  --tinta:#1C1712; --tinta-suave:#554C42; --tinta-tenue:#756A5E;
+  /* EL NARANJA DE MARCA NO SE LEE SOBRE BLANCO: 3,3 de contraste y hacen
+     falta 4,5. Sigue siendo el de los rellenos; para ESCRIBIR va uno más
+     oscuro. "acento-lee" es el que se lee sobre el fondo, sea cual sea. */
+  --acento:#E8671C; --acento-lee:#A8430A; --sobre-acento:#190B02;
+  --bien:#1E7B4E; --malo:#B03A28;
+  --velo:246,243,238;
+  --velo-1:.78; --velo-2:.93;
+  --panel:rgba(255,255,255,.80);
+  --panel-alto:rgba(255,255,255,.95);
+  --costado:rgba(240,236,229,.92);
+  --raya:rgba(25,11,2,.05);
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--fondo)}
+body{margin:0;color:var(--tinta);font-family:'Manrope',system-ui,sans-serif;
+  font-size:14px;line-height:1.45;min-height:100vh}
+
+/* LA FOTO, DETRÁS DE TODO. Fija: no se va con el scroll, así que la
+   pantalla se siente un lugar y no una hoja que se desliza. */
+body::before{content:'';position:fixed;inset:0;z-index:-2;
+  background:var(--paisaje) center/cover no-repeat}
+body::after{content:'';position:fixed;inset:0;z-index:-1;
+  background:linear-gradient(160deg,
+    rgba(var(--velo),var(--velo-1)) 0%,
+    rgba(var(--velo),var(--velo-2)) 52%,
+    rgba(var(--velo),.99) 100%)}
+
+.pantalla{display:grid;grid-template-columns:210px 1fr;min-height:100vh}
+
+/* ======================================================= el costado */
+.costado{background:var(--costado);backdrop-filter:blur(14px);
+  border-right:1px solid var(--borde);padding:15px 9px;
+  display:flex;flex-direction:column;gap:1px}
+
+/* EL LOGO CAMBIA CON EL MODO, que es lo que faltaba: en oscuro las letras
+   van en tinta clara, en claro en tinta oscura, y el ° SIEMPRE naranja.
+   El ° es la firma de la marca y es lo único que no se mueve. */
+.logo{font-family:'Outfit';font-weight:800;font-size:23px;letter-spacing:-.025em;
+  padding:3px 11px 1px;line-height:1;color:var(--tinta);display:flex;align-items:flex-start}
+.logo i{color:var(--acento);font-style:normal;font-size:1em;line-height:1;margin-left:0}
+.logo small{display:block;font-family:'Manrope';font-weight:700;font-size:9px;
+  letter-spacing:.2em;color:var(--tinta-tenue);text-transform:uppercase;
+  padding:0 11px;margin-top:4px}
+
+.grupo{font-size:9px;letter-spacing:.17em;text-transform:uppercase;
+  color:var(--tinta-tenue);padding:17px 11px 6px;font-weight:800}
+.tecla{display:flex;align-items:center;gap:10px;padding:6px 11px;border-radius:8px;
+  color:var(--tinta-suave);cursor:pointer;font-size:13.5px;font-weight:600;
+  position:relative;transition:background .12s,color .12s}
+.tecla:hover{background:var(--panel-alto);color:var(--tinta)}
+.tecla svg{width:15px;height:15px;flex:none;opacity:.8}
+/* EL ACTIVO NO ES UNA PASTILLA NARANJA: es una marca al costado, como la
+   cinta que se pega en el piso para decir por dónde se camina. Ocupa menos
+   y no grita; el naranja entero en un menú de doce teclas cansa. */
+.tecla.activa{color:var(--tinta);background:var(--panel-alto);font-weight:800}
+.tecla.activa::before{content:'';position:absolute;left:-9px;top:6px;bottom:6px;
+  width:3px;border-radius:0 3px 3px 0;background:var(--acento)}
+.tecla.activa svg{opacity:1;color:var(--acento)}
+.yo{margin-top:auto;display:flex;align-items:center;gap:9px;padding:9px 11px 2px;
+  border-top:1px solid var(--borde);font-size:13px;font-weight:600}
+.globo{width:26px;height:26px;border-radius:50%;background:var(--acento);
+  color:var(--sobre-acento);display:grid;place-items:center;font-weight:800;font-size:12px;
+  font-family:'Outfit'}
+.salir{margin-left:auto;font-size:11px;color:var(--tinta-tenue);font-weight:600}
+
+/* ======================================================= la cabecera */
+.cuerpo{min-width:0;display:flex;flex-direction:column}
+.cabecera{display:flex;align-items:center;gap:16px;padding:14px 24px;
+  position:sticky;top:0;z-index:5;
+  background:linear-gradient(180deg,rgba(var(--velo),.97),rgba(var(--velo),.86));
+  backdrop-filter:blur(10px);border-bottom:1px solid var(--borde)}
+h1{font-family:'Outfit';font-size:22px;font-weight:800;margin:0;letter-spacing:-.02em;
+  display:flex;align-items:baseline;gap:1px}
+h1 i{color:var(--acento);font-style:normal;font-size:.5em}
+
+/* LAS CIFRAS: el número en Outfit bien grande y el rótulo chiquito abajo.
+   Se leen de un vistazo desde atrás de la silla, que es como se miran. */
+.cifras{display:flex;gap:22px;margin-left:4px;padding-left:20px;
+  border-left:1px solid var(--borde)}
+.cifra b{font-family:'Outfit';font-size:21px;font-weight:800;display:block;
+  line-height:1;letter-spacing:-.02em}
+.cifra span{font-size:9.5px;color:var(--tinta-tenue);text-transform:uppercase;
+  letter-spacing:.11em;font-weight:800;display:block;margin-top:3px}
+.cifra.ojo b{color:var(--acento-lee)}
+.derecha{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+.buscar{display:flex;align-items:center;gap:8px;background:var(--panel);
+  border:1px solid var(--borde);border-radius:9px;padding:0 11px;height:33px;width:236px}
+.buscar input{background:none;border:0;color:var(--tinta);font:inherit;font-size:13px;
+  width:100%;outline:none}
+.buscar svg{width:14px;height:14px;color:var(--tinta-tenue);flex:none}
+.boton{height:33px;padding:0 14px;border-radius:9px;border:1px solid var(--borde-fuerte);
+  background:var(--panel);color:var(--tinta);font:inherit;font-size:13px;font-weight:700;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  transition:border-color .12s,background .12s}
+.boton:hover{background:var(--panel-alto);border-color:var(--tinta-tenue)}
+.boton.llena{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento)}
+.boton.llena:hover{background:var(--acento);filter:brightness(1.08)}
+.boton.chico{height:27px;padding:0 10px;font-size:12px;border-radius:7px}
+
+/* ======================================================= la lista */
+.zona{padding:14px 24px 40px}
+.lista{border:1px solid var(--borde);border-radius:13px;overflow:hidden;
+  background:var(--panel);backdrop-filter:blur(13px)}
+.encabezado,.fila{display:grid;
+  grid-template-columns:5px 158px 1fr 124px 62px 1.5fr 92px;
+  align-items:center;gap:0}
+.encabezado{padding:9px 0;border-bottom:1px solid var(--borde);
+  font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;
+  color:var(--tinta-tenue);font-weight:800;background:var(--raya)}
+.encabezado>*{padding:0 11px}
+.fila{height:40px;border-bottom:1px solid var(--raya);cursor:pointer;
+  transition:background .1s}
+.fila:last-child{border-bottom:0}
+.fila:hover{background:var(--panel-alto)}
+.fila:hover .alpasar{opacity:1}
+.fila>*{padding:0 11px}
+
+/* LA RAYA DE ZONA. En un depósito las zonas están pintadas en el piso, y
+   uno sabe dónde está por el color de la línea que pisa. Acá hace lo
+   mismo: agrupa sin gastar una columna y le da ritmo a la lista. */
+.raya-zona{padding:0!important;height:100%;border-radius:0}
+.z-picking{background:var(--acento)}
+.z-almacen{background:rgba(160,150,138,.55)}
+.z-camara{background:#49A6C8}
+.z-cuarentena{background:repeating-linear-gradient(45deg,var(--malo) 0 4px,transparent 4px 8px)}
+.z-muelle{background:#C8A93E}
+
+/* EL CÓDIGO, COMO LA CHAPITA DEL RACK: Outfit bien marcado y ancho de más.
+   Es lo que el Bro lee a tres metros, parado abajo del estante. */
+.chapa{font-family:'Outfit';font-weight:800;font-size:14.5px;letter-spacing:.035em}
+
+/* LA OCUPACIÓN NO ES UNA BARRITA DE PORCENTAJE: son los lugares del
+   estante. Si la posición lleva tres pallets, son tres cuadrados, y los
+   llenos están en naranja. Es el estante dibujado, no una estadística:
+   se ve de un saque cuántos lugares quedan y no hay que hacer la cuenta. */
+.lugares{display:flex;gap:3px;align-items:center}
+.lugar{width:15px;height:15px;border-radius:3.5px;border:1.5px solid var(--borde-fuerte)}
+.lugar.ll{background:var(--acento);border-color:var(--acento)}
+.lugares em{font-style:normal;font-size:11.5px;color:var(--tinta-tenue);
+  font-weight:700;margin-left:4px;font-variant-numeric:tabular-nums}
+
+.tenue{color:var(--tinta-tenue)}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:13px}
+.que-tiene{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alpasar{opacity:0;display:flex;gap:5px;justify-content:flex-end;transition:opacity .1s}
+
+.pastilla{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;
+  padding:2px 8px;border-radius:20px;background:rgba(232,103,28,.16);color:var(--acento-lee);
+  letter-spacing:.01em}
+.pastilla.ok{background:rgba(95,192,142,.16);color:var(--bien)}
+[data-modo='claro'] .pastilla.ok{background:rgba(30,123,78,.13)}
+.punto{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none}
+
+/* ======================================================= la ficha */
+.ficha{padding:14px 24px 0;max-width:1060px}
+.tarjeta{border:1px solid var(--borde);border-radius:13px;background:var(--panel);
+  backdrop-filter:blur(13px);padding:16px 18px;margin-bottom:12px}
+.solapas{display:flex;gap:3px;margin-bottom:14px}
+.solapa{padding:6px 13px;font-size:13px;font-weight:700;color:var(--tinta-tenue);
+  cursor:pointer;border-radius:8px}
+.solapa.activa{color:var(--tinta);background:var(--panel-alto);
+  box-shadow:inset 0 -2px 0 var(--acento)}
+legend{font-family:'Outfit';font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:var(--tinta-tenue);font-weight:800;padding:0;margin:0 0 11px;
+  display:flex;align-items:center;gap:8px;width:100%}
+legend::after{content:'';flex:1;height:1px;background:var(--borde)}
+fieldset{border:0;padding:0;margin:0}
+.rejilla{display:grid;gap:12px 14px;align-items:end;grid-template-columns:repeat(4,1fr)}
+label span{display:block;font-size:11px;color:var(--tinta-suave);margin-bottom:4px;
+  font-weight:700;letter-spacing:.01em}
+input,select{width:100%;height:33px;padding:0 10px;border-radius:8px;font:inherit;
+  font-size:13.5px;background:var(--superficie);border:1px solid var(--borde);
+  color:var(--tinta);outline:none;transition:border-color .12s}
+input:focus,select:focus{border-color:var(--acento);box-shadow:0 0 0 3px rgba(232,103,28,.15)}
+input:disabled{background:var(--raya);color:var(--tinta-tenue)}
+input::placeholder{color:var(--tinta-tenue);opacity:.6}
+.ancho2{grid-column:span 2}
+.tilde{display:flex;align-items:center;gap:8px;font-size:13.5px;height:33px;font-weight:600}
+.tilde input{width:16px;height:16px;accent-color:var(--acento);flex:none}
+
+.nota{margin:0;padding:10px 24px;font-size:12px;color:var(--tinta-tenue);
+  border-bottom:1px solid var(--borde);background:var(--raya);font-weight:600}
+.nota b{color:var(--acento-lee)}
+
+.llave{position:fixed;right:18px;bottom:18px;z-index:9;display:flex;
+  border:1px solid var(--borde-fuerte);border-radius:10px;overflow:hidden;
+  background:var(--panel-alto);backdrop-filter:blur(10px);box-shadow:0 8px 28px rgba(0,0,0,.3)}
+.llave button{border:0;background:none;color:var(--tinta-suave);font:inherit;
+  font-size:12.5px;font-weight:800;padding:8px 15px;cursor:pointer}
+.llave button.si{background:var(--acento);color:var(--sobre-acento)}
+</style></head><body>
+
+<div class="llave"><button id="b-osc" class="si">Oscuro</button><button id="b-cla">Claro</button></div>
+
+<div class="pantalla">
+  <aside class="costado">
+    <div class="logo">Bro<i>°</i></div><small class="logo-pie">Sofisticado</small>
+    <style>.logo-pie{font-family:'Manrope';font-weight:700;font-size:9px;letter-spacing:.2em;
+      color:var(--tinta-tenue);text-transform:uppercase;padding:0 11px;margin-top:3px;display:block}</style>
+    <div class="grupo">La mercadería</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v8l-9 5-9-5V8l9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Productos</div>
+    <div class="tecla activa"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/></svg>Posiciones</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 11h20"/></svg>Lo que hay</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="5"/><rect x="2" y="14" width="20" height="5"/></svg>Pallets</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 7h12v9H1z"/><path d="M13 10h4l3 3v3h-7z"/><circle cx="5" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg>Cargas</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"/></svg>Huecos de picking</div>
+    <div class="grupo">El trabajo</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>Ajustes</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg>Tareas</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Inventarios</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Equipo</div>
+    <div class="grupo">Lo que sale</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12"/></svg>Clientes</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>Pedidos</div>
+    <div class="tecla"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg>El libro</div>
+    <div class="yo"><div class="globo">M</div>Martín<span class="salir">Salir</span></div>
+  </aside>
+
+  <main class="cuerpo">
+    <p class="nota">Maqueta <b>Bro · Posiciones</b> — la foto se queda detrás de todo, los paneles la dejan pasar.</p>
+    <header class="cabecera">
+      <h1>Posiciones</h1>
+      <div class="cifras">
+        <div class="cifra"><b>148</b><span>Posiciones</span></div>
+        <div class="cifra"><b>37</b><span>Con lugar</span></div>
+        <div class="cifra ojo"><b>2</b><span>Bloqueadas</span></div>
+      </div>
+      <div class="derecha">
+        <div class="buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input placeholder="Buscar posición, zona o pasillo"></div>
+        <button class="boton">Planilla</button>
+        <button class="boton llena">+ Crear rack</button>
+      </div>
+    </header>
+    <div class="zona">
+      <div class="lista">
+        <div class="encabezado">
+          <span></span><span>Posición</span><span>Zona</span><span>Lugares</span>
+          <span class="num">Orden</span><span>Qué tiene</span><span></span>
+        </div>
+        <div class="fila"><i class="raya-zona z-picking"></i><span class="chapa">010101</span>
+          <span>Picking</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar"></i><i class="lugar"></i><em>1/3</em></span>
+          <span class="num tenue">101</span><span class="que-tiene">Arroz 1 kg · 240 UN</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-picking"></i><span class="chapa">010102</span>
+          <span>Picking</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar ll"></i><i class="lugar ll"></i><em>3/3</em></span>
+          <span class="num tenue">102</span><span class="que-tiene">Cerveza 473 cc · 1.440 UN</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-picking"></i><span class="chapa">010103</span>
+          <span>Picking</span>
+          <span class="lugares"><i class="lugar"></i><i class="lugar"></i><i class="lugar"></i><em>vacía</em></span>
+          <span class="num tenue">103</span><span class="que-tiene tenue">—</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-almacen"></i><span class="chapa">020101</span>
+          <span>Almacén</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar ll"></i><em>2/2</em></span>
+          <span class="num tenue">201</span><span class="que-tiene">Yerba 1 kg · 48 bultos</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-almacen"></i><span class="chapa">020102</span>
+          <span>Almacén</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar"></i><em>1/2</em></span>
+          <span class="num tenue">202</span><span class="que-tiene">Agua 2 L · 300 UN</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-camara"></i><span class="chapa">CÁMARA-01</span>
+          <span>Cámara</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar"></i><i class="lugar"></i><i class="lugar"></i><em>1/4</em></span>
+          <span class="num tenue">310</span><span class="que-tiene">Fiambre · 80 kg</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-cuarentena"></i><span class="chapa">CUARENTENA</span>
+          <span>Cuarentena</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar"></i><i class="lugar"></i><i class="lugar"></i><i class="lugar"></i><em>1/5</em></span>
+          <span class="num tenue">—</span>
+          <span class="que-tiene"><span class="pastilla"><i class="punto"></i>2 lotes en revisión</span></span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-muelle"></i><span class="chapa">MUELLE 1</span>
+          <span>Muelle</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar ll"></i><i class="lugar ll"></i><i class="lugar"></i><i class="lugar"></i><em>3/5</em></span>
+          <span class="num tenue">—</span><span class="que-tiene">Pedido 4 preparado</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-almacen"></i><span class="chapa">030101</span>
+          <span>Almacén</span>
+          <span class="lugares"><i class="lugar"></i><i class="lugar"></i><em>vacía</em></span>
+          <span class="num tenue">301</span><span class="que-tiene tenue">—</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-almacen"></i><span class="chapa">030102</span>
+          <span>Almacén</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar ll"></i><em>2/2</em></span>
+          <span class="num tenue">302</span><span class="que-tiene">Fideos 500 g · 600 UN</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-almacen"></i><span class="chapa">030103</span>
+          <span>Almacén</span>
+          <span class="lugares"><i class="lugar ll"></i><i class="lugar"></i><em>1/2</em></span>
+          <span class="num tenue">303</span><span class="que-tiene">Aceite 900 cc · 180 UN</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+
+        <div class="fila"><i class="raya-zona z-almacen"></i><span class="chapa">030104</span>
+          <span>Almacén</span>
+          <span class="lugares"><i class="lugar"></i><i class="lugar"></i><em>vacía</em></span>
+          <span class="num tenue">304</span><span class="que-tiene tenue">—</span>
+          <span class="alpasar"><button class="boton chico">Editar</button></span></div>
+      </div>
+    </div>
+
+    <p class="nota">Maqueta <b>Bro · Ficha del producto</b></p>
+    <header class="cabecera">
+      <button class="boton">‹ Volver</button>
+      <h1>Arroz 1 kg</h1>
+      <span class="pastilla ok"><i class="punto"></i>Activo</span>
+      <span class="chapa tenue" style="font-size:13px">ARR-1K</span>
+      <div class="derecha"><button class="boton">Dar de baja</button><button class="boton llena">Guardar</button></div>
+    </header>
+    <div class="ficha">
+      <div class="solapas">
+        <div class="solapa activa">Ficha</div><div class="solapa">Stock y posiciones</div>
+        <div class="solapa">Movimientos</div><div class="solapa">Presentaciones</div>
+      </div>
+      <div class="tarjeta"><fieldset><legend>Identificación</legend>
+        <div class="rejilla">
+          <label><span>SKU · no se cambia</span><input value="ARR-1K" disabled></label>
+          <label class="ancho2"><span>Descripción</span><input value="Arroz 1 kg"></label>
+          <label><span>Unidad</span><select><option>UN</option><option>KG</option></select></label>
+          <label class="ancho2"><span>Descripción corta, para la etiqueta</span><input placeholder="Arroz 1 kg"></label>
+          <label><span>Marca</span><input value="Nativa"></label>
+          <label><span>Familia</span><input value="Almacén"></label>
+          <label class="ancho2"><span>Código de barras</span><input value="7730123456789"></label>
+          <label><span>Proveedor</span><input value="Molinos del Sur"></label>
+          <label><span>Peso (kg)</span><input value="1,02"></label>
+        </div></fieldset></div>
+      <div class="tarjeta"><fieldset><legend>Almacenamiento</legend>
+        <div class="rejilla">
+          <label><span>Hueco de picking</span><input value="PICK-03"></label>
+          <label><span>Mínimo en el hueco</span><input value="24"></label>
+          <label><span>Cuánto entra</span><input value="96"></label>
+          <label><span>Stock mínimo</span><input value="240"></label>
+        </div></fieldset></div>
+      <div class="tarjeta"><fieldset><legend>Control</legend>
+        <div class="rejilla">
+          <div class="tilde"><input type="checkbox" checked id="a"><label for="a">Lleva lote</label></div>
+          <div class="tilde"><input type="checkbox" checked id="b"><label for="b">Lleva vencimiento</label></div>
+          <label><span>Días mínimos para despachar</span><input value="30"></label>
+          <label><span>Precio</span><input value="48,00"></label>
+        </div></fieldset></div>
+    </div>
+  </main>
+</div>
+
+<script>
+  const raiz = document.documentElement;
+  const cla = document.getElementById('b-cla'), osc = document.getElementById('b-osc');
+  const poner = (m) => {
+    if (m === 'claro') raiz.dataset.modo = 'claro'; else raiz.removeAttribute('data-modo');
+    cla.classList.toggle('si', m === 'claro'); osc.classList.toggle('si', m !== 'claro');
+  };
+  cla.onclick = () => poner('claro'); osc.onclick = () => poner('oscuro');
+</script>
+</body></html>
