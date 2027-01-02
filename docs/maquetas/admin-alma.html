@@ -1,0 +1,519 @@
+<!DOCTYPE html>
+<html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bro° admin — con alma</title>
+<style>
+@font-face{font-family:'Outfit';src:url('../../publico/fonts/outfit.woff2') format('woff2');font-weight:100 900;font-display:swap}
+@font-face{font-family:'Manrope';src:url('../../publico/fonts/manrope.woff2') format('woff2');font-weight:200 800;font-display:swap}
+
+/* ===================================================== LOS AMBIENTES
+   Los mismos cinco del Bro, con su foto y su color. El admin no tiene
+   un tema aparte: ES la misma app. */
+:root,[data-amb='conteo']{
+  --fondo:#12100D; --superficie:#1B1814;
+  --tinta:#FBF4EA; --tinta-suave:#CFC4B6; --tinta-tenue:#A2978A;
+  --acento:#E8671C; --acento-lee:#FF9A52; --sobre-acento:#190B02;
+  --paisaje:url('../../publico/img/temas/conteo.webp'); --velo:18,16,13;
+}
+[data-amb='celeste']{--fondo:#0D1B2A;--superficie:#14283C;
+  --tinta:#F0F7FF;--tinta-suave:#C8DAEC;--tinta-tenue:#9FB8D0;
+  --acento:#E8A317;--acento-lee:#FFC94D;--sobre-acento:#15202E;
+  --paisaje:url('../../publico/img/temas/celeste.webp');--velo:13,27,42}
+[data-amb='costa']{--fondo:#1A1320;--superficie:#221A28;
+  --tinta:#FFF4E8;--tinta-suave:#D3C2C9;--tinta-tenue:#BFADB8;
+  --acento:#EE6A1F;--acento-lee:#FFA468;--sobre-acento:#0E0E0E;
+  --paisaje:url('../../publico/img/temas/costa.webp');--velo:26,19,32}
+[data-amb='islas']{--fondo:#07191E;--superficie:#0D242A;
+  --tinta:#EAFBF8;--tinta-suave:#B9D6D2;--tinta-tenue:#93B8B5;
+  --acento:#2FBFA8;--acento-lee:#6FE0CC;--sobre-acento:#04201C;
+  --paisaje:url('../../publico/img/temas/islas.webp');--velo:7,25,30}
+[data-amb='california']{--paisaje:url('../../publico/img/temas/california.webp')}
+[data-amb='noche']{--paisaje:url('../../publico/img/temas/noche.webp')}
+
+:root{
+  --borde:rgba(255,238,220,.10); --borde-fuerte:rgba(255,238,220,.20);
+  --bien:#5FC08E; --malo:#E8705A;
+  --velo-1:.74; --velo-2:.93;
+  --panel:rgba(0,0,0,.34); --panel-alto:rgba(0,0,0,.52);
+  --costado:rgba(0,0,0,.46); --raya:rgba(255,238,220,.06);
+  --curva:cubic-bezier(.22,1,.36,1);
+  --r:18px;            /* el radio grande del Bro: nada puntiagudo */
+}
+[data-modo='claro']{
+  --fondo:#F6F3EE; --superficie:#FFFFFF;
+  --borde:rgba(25,11,2,.12); --borde-fuerte:rgba(25,11,2,.22);
+  --tinta:#1C1712; --tinta-suave:#554C42; --tinta-tenue:#756A5E;
+  --acento-lee:#A8430A; --velo:246,243,238; --velo-1:.76; --velo-2:.94;
+  --panel:rgba(255,255,255,.72); --panel-alto:rgba(255,255,255,.93);
+  --costado:rgba(255,255,255,.80); --raya:rgba(25,11,2,.05);
+  --bien:#1E7B4E; --malo:#B03A28;
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{background:var(--fondo)}
+body{margin:0;color:var(--tinta);font-family:'Manrope',system-ui,sans-serif;
+  font-size:14px;line-height:1.45;height:100vh;overflow:hidden}
+body::before{content:'';position:fixed;inset:0;z-index:-2;
+  background:var(--paisaje) center/cover no-repeat;
+  transition:opacity .6s var(--curva);animation:respirar 30s var(--curva) both}
+@keyframes respirar{from{transform:scale(1.06)}to{transform:scale(1)}}
+body::after{content:'';position:fixed;inset:0;z-index:-1;
+  background:linear-gradient(155deg,rgba(var(--velo),var(--velo-1)) 0%,
+    rgba(var(--velo),var(--velo-2)) 48%,rgba(var(--velo),.995) 100%)}
+
+.pantalla{display:grid;grid-template-columns:214px 1fr;height:100vh}
+
+/* ============================================= el costado */
+.costado{background:var(--costado);backdrop-filter:blur(18px) saturate(1.1);
+  border-right:1px solid var(--borde);padding:15px 9px 10px;display:flex;
+  flex-direction:column;gap:1px;position:relative;overflow:hidden}
+.logo{font-family:'Outfit';font-weight:800;font-size:23px;letter-spacing:-.025em;
+  padding:3px 11px 0;line-height:1;color:var(--tinta)}
+.logo i{color:var(--acento);font-style:normal}
+.logo-pie{font-weight:700;font-size:9px;letter-spacing:.2em;color:var(--tinta-tenue);
+  text-transform:uppercase;padding:0 11px;margin-top:3px;display:block}
+.grupo{font-size:9px;letter-spacing:.17em;text-transform:uppercase;color:var(--tinta-tenue);
+  padding:15px 11px 5px;font-weight:800}
+.tecla{display:flex;align-items:center;gap:10px;padding:6px 11px;border-radius:10px;
+  color:var(--tinta-suave);cursor:pointer;font-size:13.5px;font-weight:600;
+  position:relative;z-index:1;transition:color .2s var(--curva)}
+.tecla:hover{color:var(--tinta)}
+.tecla svg{width:15px;height:15px;flex:none;opacity:.8;transition:opacity .2s,color .2s}
+.tecla.activa{color:var(--tinta);font-weight:800}
+.tecla.activa svg{opacity:1;color:var(--acento)}
+.tecla .globito{margin-left:auto;font-size:10.5px;font-weight:800;background:var(--acento);
+  color:var(--sobre-acento);border-radius:20px;padding:0 6px;min-width:18px;text-align:center}
+.corredera{position:absolute;top:0;left:9px;right:9px;border-radius:10px;background:var(--panel-alto);
+  z-index:0;transition:transform .34s var(--curva),height .34s var(--curva)}
+.corredera::before{content:'';position:absolute;left:-9px;top:7px;bottom:7px;width:3px;
+  border-radius:0 3px 3px 0;background:var(--acento)}
+
+/* LA RADIO, EN EL COSTADO Y SIEMPRE.
+   El Bro tiene el recreo en la barra de abajo porque pasa ocho horas en la
+   app. El encargado también pasa ocho horas acá, y hasta ahora le dimos un
+   archivador. Es la misma app: si al Bro le suena la radio, al encargado
+   también. No es un adorno, es lo que hace que esto sea Bro° y no un WMS. */
+.fm{margin-top:auto;border-radius:14px;background:var(--panel-alto);
+  border:1px solid var(--borde);padding:9px 10px;display:flex;align-items:center;gap:9px;
+  cursor:pointer;transition:border-color .2s}
+.fm:hover{border-color:var(--borde-fuerte)}
+.play{width:30px;height:30px;border-radius:50%;background:var(--acento);flex:none;
+  display:grid;place-items:center;color:var(--sobre-acento);transition:transform .16s var(--curva)}
+.fm:hover .play{transform:scale(1.07)}
+.play svg{width:13px;height:13px;margin-left:1px}
+.fm-que{min-width:0;flex:1}
+.fm-que b{display:block;font-size:12.5px;font-weight:800;white-space:nowrap;
+  overflow:hidden;text-overflow:ellipsis}
+.fm-que span{display:block;font-size:10px;color:var(--tinta-tenue);font-weight:600;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* las barritas del ecualizador sólo se mueven si está sonando */
+.ondas{display:flex;gap:2px;align-items:flex-end;height:14px;flex:none}
+.ondas i{width:2.5px;background:var(--acento);border-radius:2px;height:4px}
+.fm.suena .ondas i{animation:onda .9s ease-in-out infinite alternate}
+.fm.suena .ondas i:nth-child(2){animation-delay:.18s}
+.fm.suena .ondas i:nth-child(3){animation-delay:.36s}
+.fm.suena .ondas i:nth-child(4){animation-delay:.1s}
+@keyframes onda{from{height:3px}to{height:14px}}
+
+.yo{display:flex;align-items:center;gap:9px;padding:10px 4px 0;margin-top:9px;
+  border-top:1px solid var(--borde);font-size:13px;font-weight:700}
+.globo{width:27px;height:27px;border-radius:50%;background:var(--acento);
+  color:var(--sobre-acento);display:grid;place-items:center;font-weight:800;
+  font-size:12px;font-family:'Outfit'}
+.salir{margin-left:auto;font-size:11px;color:var(--tinta-tenue);font-weight:600;cursor:pointer}
+
+/* ============================================= cabecera */
+.cuerpo{min-width:0;display:flex;flex-direction:column;overflow:hidden}
+.cabecera{display:flex;align-items:center;gap:16px;padding:13px 24px;flex:none;
+  border-bottom:1px solid var(--borde);
+  background:linear-gradient(180deg,rgba(var(--velo),.92),rgba(var(--velo),.74));
+  backdrop-filter:blur(12px)}
+h1{font-family:'Outfit';font-size:22px;font-weight:800;margin:0;letter-spacing:-.02em}
+.cifras{display:flex;gap:22px;margin-left:4px;padding-left:20px;border-left:1px solid var(--borde)}
+.cifra b{font-family:'Outfit';font-size:21px;font-weight:800;display:block;line-height:1;
+  letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.cifra span{font-size:9.5px;color:var(--tinta-tenue);text-transform:uppercase;
+  letter-spacing:.11em;font-weight:800;display:block;margin-top:3px}
+.cifra.ojo b{color:var(--acento-lee)}
+.derecha{margin-left:auto;display:flex;gap:8px;align-items:center}
+
+/* EL RELOJ EN CÁPSULA, como el del turno del Bro. Chiquito, arriba a la
+   derecha, con la fecha abajo. La app sabe qué hora es, y lo dice. */
+.reloj{text-align:right;line-height:1.05;padding-right:3px}
+.reloj b{font-family:'Outfit';font-size:16px;font-weight:800;font-variant-numeric:tabular-nums;
+  display:block;letter-spacing:-.01em}
+.reloj span{font-size:10px;color:var(--tinta-tenue);font-weight:700}
+
+.buscar{display:flex;align-items:center;gap:8px;background:var(--panel);
+  border:1px solid var(--borde);border-radius:11px;padding:0 11px;height:34px;width:230px;
+  transition:border-color .2s,width .3s var(--curva)}
+.buscar:focus-within{border-color:var(--acento);width:272px}
+.buscar input{background:none;border:0;color:var(--tinta);font:inherit;font-size:13px;
+  width:100%;outline:none}
+.buscar svg{width:14px;height:14px;color:var(--tinta-tenue);flex:none}
+.boton{height:34px;padding:0 15px;border-radius:11px;border:1px solid var(--borde-fuerte);
+  background:var(--panel);color:var(--tinta);font:inherit;font-size:13px;font-weight:700;
+  cursor:pointer;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  transition:transform .14s var(--curva),background .16s,border-color .16s}
+.boton:hover{background:var(--panel-alto);border-color:var(--tinta-tenue)}
+.boton:active{transform:scale(.97)}
+.boton.llena{background:var(--acento);color:var(--sobre-acento);border-color:var(--acento)}
+.boton.chico{height:27px;padding:0 11px;font-size:12px;border-radius:9px}
+.redondo{width:34px;padding:0;justify-content:center}
+.redondo svg{width:15px;height:15px}
+
+/* ============================================= HOY: la casa del admin
+   El Bro abre la app y le dice "Buenas tardes, Diego. Tenés una cosa para
+   hacer ahora". El admin abría en una lista de productos. Ahora abre igual
+   que él: saluda, y dice LO PRIMERO -lo único que hoy espera una decisión
+   suya-. Las doce pantallas siguen en el costado para cuando las busque. */
+.zona{padding:18px 24px 30px;overflow:auto;flex:1}
+.saludo{font-family:'Outfit';font-size:38px;font-weight:800;letter-spacing:-.03em;
+  margin:6px 0 2px;line-height:1.05;
+  animation:entrar .6s var(--curva) both}
+.bajo-saludo{color:var(--tinta-suave);font-size:15px;margin:0 0 20px;
+  animation:entrar .6s var(--curva) .08s both}
+
+.bento{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;align-items:start}
+.caja{border:1px solid var(--borde);border-radius:var(--r);background:var(--panel);
+  backdrop-filter:blur(15px);padding:15px 16px;
+  animation:subir .55s var(--curva) both;animation-delay:calc(var(--i) * 65ms + 140ms);
+  transition:border-color .22s var(--curva),transform .22s var(--curva)}
+.caja:hover{border-color:var(--borde-fuerte);transform:translateY(-2px)}
+@keyframes subir{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+@keyframes entrar{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.caja.ancha{grid-column:span 2}
+.caja.toda{grid-column:1 / -1}
+
+/* LO PRIMERO: una sola cosa, con el borde en el acento. Es la tarjeta del
+   turno del Bro, para el que manda. */
+.primero{border-color:var(--acento);background:var(--panel-alto);position:relative;
+  overflow:hidden}
+.primero::after{content:'';position:absolute;right:-40px;top:-40px;width:150px;height:150px;
+  border-radius:50%;background:var(--acento);opacity:.1;filter:blur(30px)}
+.rotulo{font-size:10px;letter-spacing:.17em;text-transform:uppercase;font-weight:800;
+  color:var(--acento-lee);margin-bottom:7px;display:flex;align-items:center;gap:6px}
+.punto{width:5px;height:5px;border-radius:50%;background:currentColor;flex:none;
+  animation:latir 2.4s ease-in-out infinite}
+@keyframes latir{0%,100%{opacity:1}50%{opacity:.4}}
+.caja h3{font-family:'Outfit';font-size:19px;font-weight:800;margin:0 0 4px;
+  letter-spacing:-.015em;line-height:1.2}
+.caja p{margin:0;color:var(--tinta-suave);font-size:13.5px}
+.caja .acciones{margin-top:13px;display:flex;gap:7px}
+
+.grande{font-family:'Outfit';font-size:36px;font-weight:800;line-height:1;
+  letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.grande.ojo{color:var(--acento-lee)}
+.rotulo-chico{font-size:11px;color:var(--tinta-tenue);font-weight:700;margin-top:5px}
+
+/* la barrita del día: cuánto del trabajo de hoy está hecho */
+.progreso{height:6px;border-radius:6px;background:var(--raya);overflow:hidden;margin-top:11px}
+.progreso i{display:block;height:100%;border-radius:6px;background:var(--acento);
+  width:0;animation:llenar 1.1s var(--curva) .5s forwards}
+@keyframes llenar{to{width:var(--w)}}
+
+.minilista{margin:10px 0 0;padding:0;list-style:none}
+.minilista li{display:flex;align-items:center;gap:9px;padding:7px 0;
+  border-top:1px solid var(--raya);font-size:13px}
+.minilista li:first-child{border-top:0}
+.chapa{font-family:'Outfit';font-weight:800;letter-spacing:.03em;font-size:13.5px}
+.ala-derecha{margin-left:auto;color:var(--tinta-tenue);font-size:12px;font-weight:700}
+.pastilla{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:800;
+  padding:2px 9px;border-radius:20px;background:rgba(232,103,28,.18);color:var(--acento-lee)}
+.pastilla.ok{background:rgba(95,192,142,.16);color:var(--bien)}
+
+/* EL AMBIENTE, a la vista. Cinco fotos chiquitas: se toca una y cambia el
+   depósito entero de atrás. Es el gesto más Bro que tiene la app. */
+.ambientes{display:flex;gap:7px;margin-top:11px}
+.amb{width:46px;height:34px;border-radius:9px;border:2px solid transparent;cursor:pointer;
+  background-size:cover;background-position:center;opacity:.62;
+  transition:opacity .2s,border-color .2s,transform .2s var(--curva)}
+.amb:hover{opacity:1;transform:translateY(-2px)}
+.amb.si{opacity:1;border-color:var(--acento)}
+
+.llave{position:fixed;right:18px;bottom:18px;z-index:20;display:flex;
+  border:1px solid var(--borde-fuerte);border-radius:11px;overflow:hidden;
+  background:var(--panel-alto);backdrop-filter:blur(12px);box-shadow:0 8px 28px rgba(0,0,0,.34)}
+.llave button{border:0;background:none;color:var(--tinta-suave);font:inherit;
+  font-size:12.5px;font-weight:800;padding:8px 15px;cursor:pointer}
+.llave button.si{background:var(--acento);color:var(--sobre-acento)}
+
+/* ============================================= la lista densa */
+.lista{border:1px solid var(--borde);border-radius:var(--r);overflow:hidden;
+  background:var(--panel);backdrop-filter:blur(15px)}
+.encabezado,.fila{display:grid;grid-template-columns:5px 158px 1fr 124px 62px 1.5fr 92px;
+  align-items:center}
+.encabezado{padding:9px 0;border-bottom:1px solid var(--borde);font-size:9.5px;
+  letter-spacing:.12em;text-transform:uppercase;color:var(--tinta-tenue);font-weight:800;
+  background:var(--raya)}
+.encabezado>*{padding:0 11px}
+.fila{height:40px;border-bottom:1px solid var(--raya);cursor:pointer;overflow:hidden;
+  transition:height .26s var(--curva),opacity .18s,background .14s}
+.fila:last-child{border-bottom:0}
+.fila>*{padding:0 11px}
+.fila:hover{background:var(--panel-alto)}
+.fila:hover .chapa{transform:translateX(3px)}
+.fila:hover .raya-zona{filter:brightness(1.3)}
+.fila:hover .alpasar{opacity:1;transform:none}
+.fila.fuera{height:0;opacity:0;border-bottom-width:0}
+.chapa{transition:transform .22s var(--curva)}
+.raya-zona{padding:0!important;height:100%;width:100%;transform-origin:top;
+  transition:filter .22s;animation:pintar .42s var(--curva) both;
+  animation-delay:calc(var(--i) * 26ms)}
+@keyframes pintar{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+.z-picking{background:var(--acento)}
+.z-almacen{background:rgba(160,150,138,.5)}
+.z-camara{background:#49A6C8}
+.z-cuarentena{background:repeating-linear-gradient(45deg,var(--malo) 0 4px,transparent 4px 8px)}
+.z-muelle{background:#C8A93E}
+.cel{animation:entrarx .46s var(--curva) both;animation-delay:calc(var(--i) * 26ms + 60ms)}
+@keyframes entrarx{from{opacity:0;transform:translateX(-10px)}to{opacity:1;transform:none}}
+.lugares{display:flex;gap:3px;align-items:center}
+.lugar{width:15px;height:15px;border-radius:4px;border:1.5px solid var(--borde-fuerte)}
+.lugar.ll{background:var(--acento);border-color:var(--acento);
+  animation:apilar .34s var(--curva) both;
+  animation-delay:calc(var(--i) * 26ms + 170ms + var(--j) * 55ms)}
+@keyframes apilar{0%{transform:scale(.2) translateY(-7px);opacity:0}
+  62%{transform:scale(1.14);opacity:1}100%{transform:scale(1)}}
+.lugares em{font-style:normal;font-size:11.5px;color:var(--tinta-tenue);font-weight:700;
+  margin-left:4px;font-variant-numeric:tabular-nums}
+.tenue{color:var(--tinta-tenue)}
+.num{text-align:right;font-variant-numeric:tabular-nums;font-weight:700;font-size:13px}
+.que-tiene{font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.alpasar{opacity:0;display:flex;gap:5px;justify-content:flex-end;transform:translateX(6px);
+  transition:opacity .18s var(--curva),transform .18s var(--curva)}
+
+::view-transition-old(root){animation:none}
+::view-transition-new(root){animation:abrir .62s var(--curva) both}
+@keyframes abrir{from{clip-path:circle(0% at var(--cx) var(--cy))}
+  to{clip-path:circle(150% at var(--cx) var(--cy))}}
+
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;
+    transition-duration:.01ms!important}}
+</style></head><body>
+
+<div class="llave"><button id="b-osc" class="si">Oscuro</button><button id="b-cla">Claro</button></div>
+
+<div class="pantalla">
+  <aside class="costado">
+    <div class="logo">Bro<i>°</i></div><span class="logo-pie">Sofisticado</span>
+    <div class="corredera" id="corredera"></div>
+    <div class="grupo">Hoy</div>
+    <div class="tecla activa" data-ir="hoy"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-7 9 7v9a1 1 0 01-1 1H4a1 1 0 01-1-1z"/></svg>El depósito</div>
+    <div class="grupo">La mercadería</div>
+    <div class="tecla" data-ir="productos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v8l-9 5-9-5V8l9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/></svg>Productos</div>
+    <div class="tecla" data-ir="posiciones"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 21V9l9-6 9 6v12"/><path d="M9 21v-6h6v6"/></svg>Posiciones</div>
+    <div class="tecla" data-ir="stock"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 11h20"/></svg>Lo que hay</div>
+    <div class="tecla" data-ir="picking"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 20V10M10 20V4M16 20v-7M22 20h-20"/></svg>Huecos de picking<span class="globito">3</span></div>
+    <div class="grupo">El trabajo</div>
+    <div class="tecla" data-ir="tareas"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg>Tareas<span class="globito">7</span></div>
+    <div class="tecla" data-ir="inventarios"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h16M4 18h10"/></svg>Inventarios</div>
+    <div class="tecla" data-ir="equipo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Equipo</div>
+    <div class="grupo">Lo que sale</div>
+    <div class="tecla" data-ir="pedidos"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9h10M7 13h6"/></svg>Pedidos<span class="globito">4</span></div>
+    <div class="tecla" data-ir="libro"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h7v16H4zM13 4h7v16h-7z"/></svg>El libro</div>
+
+    <div class="fm" id="fm">
+      <div class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path id="icono-play" d="M7 4l13 8-13 8z"/></svg></div>
+      <div class="fm-que"><b id="fm-nombre">Radio Pipí Cucú</b><span id="fm-donde">Tocá para oír</span></div>
+      <div class="ondas"><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="yo"><div class="globo">M</div>Martín<span class="salir">Salir</span></div>
+  </aside>
+  <main class="cuerpo" id="cuerpo"></main>
+</div>
+
+<script>
+const POSICIONES = [
+  ['010101','Picking','picking',3,1,'101','Arroz 1 kg · 240 UN'],
+  ['010102','Picking','picking',3,3,'102','Cerveza 473 cc · 1.440 UN'],
+  ['010103','Picking','picking',3,0,'103','—'],
+  ['020101','Almacén','almacen',2,2,'201','Yerba 1 kg · 48 bultos'],
+  ['020102','Almacén','almacen',2,1,'202','Agua 2 L · 300 UN'],
+  ['CÁMARA-01','Cámara','camara',4,1,'310','Fiambre · 80 kg'],
+  ['CUARENTENA','Cuarentena','cuarentena',5,1,'—','<span class="pastilla"><i class="punto"></i>2 lotes en revisión</span>'],
+  ['MUELLE 1','Muelle','muelle',5,3,'—','Pedido 4 preparado'],
+  ['030101','Almacén','almacen',2,0,'301','—'],
+  ['030102','Almacén','almacen',2,2,'302','Fideos 500 g · 600 UN'],
+  ['030103','Almacén','almacen',2,1,'303','Aceite 900 cc · 180 UN'],
+  ['030104','Almacén','almacen',2,0,'304','—']
+];
+const AMBIENTES = [['conteo','Depósito'],['celeste','Celeste'],['costa','Costa'],
+  ['islas','Islas'],['california','California'],['noche','Noche']];
+
+const lugares = (t, l) => '<span class="lugares">' +
+  Array.from({length:t}, (_,k) => `<i class="lugar ${k<l?'ll':''}" style="--j:${k}"></i>`).join('') +
+  `<em>${l ? l+'/'+t : 'vacía'}</em></span>`;
+
+const hora = () => new Date().toLocaleTimeString('es-UY',{hour:'2-digit',minute:'2-digit',hour12:false});
+const fecha = () => new Date().toLocaleDateString('es-UY',{weekday:'short',day:'numeric',month:'short'});
+const saludo = () => { const h = new Date().getHours();
+  return h < 12 ? 'Buen día' : h < 20 ? 'Buenas tardes' : 'Buenas noches'; };
+
+const reloj = () => `<div class="reloj"><b>${hora()}</b><span>${fecha()}</span></div>`;
+
+const PANTALLAS = {
+  hoy: () => `
+    <header class="cabecera"><h1>El depósito</h1>
+      <div class="derecha">${reloj()}
+        <div class="buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input placeholder="Buscar lo que sea"></div>
+      </div></header>
+    <div class="zona">
+      <p class="saludo">${saludo()}, Martín</p>
+      <p class="bajo-saludo">Hay <strong>tres huecos</strong> pidiendo reposición y <strong>dos lotes</strong> esperando que alguien los mire.</p>
+      <div class="bento">
+        <div class="caja primero ancha" style="--i:0">
+          <div class="rotulo"><i class="punto"></i>Lo primero</div>
+          <h3>Tres huecos de picking están por debajo del mínimo</h3>
+          <p>El arroz tiene 12 y el mínimo es 24. Hay 240 arriba, en 020101.</p>
+          <div class="acciones"><button class="boton llena">Mandar la reposición</button>
+            <button class="boton">Ver los tres</button></div>
+        </div>
+        <div class="caja" style="--i:1">
+          <div class="rotulo">El turno</div>
+          <div class="grande" data-hasta="7">0</div>
+          <div class="rotulo-chico">tareas abiertas · 4 en curso</div>
+          <div class="progreso"><i style="--w:62%"></i></div>
+        </div>
+        <div class="caja" style="--i:2">
+          <div class="rotulo">Por salir hoy</div>
+          <div class="grande ojo" data-hasta="4">0</div>
+          <div class="rotulo-chico">pedidos preparados, 1 sin embalar</div>
+          <div class="progreso"><i style="--w:75%"></i></div>
+        </div>
+        <div class="caja ancha" style="--i:3">
+          <div class="rotulo">Quién está</div>
+          <ul class="minilista">
+            <li><span class="globo" style="width:22px;height:22px;font-size:10px">D</span>
+              <span>Diego Pereira</span><span class="ala-derecha">bajando el P-0004</span></li>
+            <li><span class="globo" style="width:22px;height:22px;font-size:10px">R</span>
+              <span>Richard Silva</span><span class="ala-derecha">controlando la carga 12</span></li>
+            <li><span class="globo" style="width:22px;height:22px;font-size:10px;background:var(--raya);color:var(--tinta-tenue)">N</span>
+              <span class="tenue">Nicolás Méndez</span><span class="ala-derecha">sin marcar turno</span></li>
+          </ul>
+        </div>
+        <div class="caja ancha" style="--i:5">
+          <div class="rotulo">El ambiente</div>
+          <p>El depósito de atrás, y la radio que suena en el costado. Es la misma app que usa el Bro.</p>
+          <div class="ambientes" id="ambientes"></div>
+        </div>
+        <div class="caja ancha" style="--i:4">
+          <div class="rotulo"><i class="punto"></i>El libro, en vivo</div>
+          <ul class="minilista" id="libro"></ul>
+        </div>
+      </div>
+    </div>`,
+
+  posiciones: () => `
+    <header class="cabecera"><h1>Posiciones</h1>
+      <div class="cifras">
+        <div class="cifra"><b data-hasta="148">0</b><span>Posiciones</span></div>
+        <div class="cifra"><b data-hasta="37">0</b><span>Con lugar</span></div>
+        <div class="cifra ojo"><b data-hasta="2">0</b><span>Bloqueadas</span></div>
+      </div>
+      <div class="derecha">${reloj()}
+        <div class="buscar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><input id="filtro" placeholder="Probá escribir 'picking'"></div>
+        <button class="boton llena">+ Crear rack</button>
+      </div></header>
+    <div class="zona"><div class="lista">
+      <div class="encabezado"><span></span><span>Posición</span><span>Zona</span>
+        <span>Lugares</span><span class="num">Orden</span><span>Qué tiene</span><span></span></div>
+      ${POSICIONES.map(([c,z,zc,t,l,o,q],i)=>`
+        <div class="fila" data-busca="${(c+' '+z).toLowerCase()}" style="--i:${i}">
+          <i class="raya-zona z-${zc}" style="--i:${i}"></i>
+          <span class="cel chapa" style="--i:${i}">${c}</span>
+          <span class="cel" style="--i:${i}">${z}</span>
+          <span class="cel" style="--i:${i}">${lugares(t,l)}</span>
+          <span class="cel num tenue" style="--i:${i}">${o}</span>
+          <span class="cel que-tiene ${q==='—'?'tenue':''}" style="--i:${i}">${q}</span>
+          <span class="cel alpasar" style="--i:${i}"><button class="boton chico">Editar</button></span>
+        </div>`).join('')}
+    </div></div>`
+};
+const otra = (n) => () => `<header class="cabecera"><h1>${n}</h1>
+  <div class="derecha">${reloj()}</div></header>
+  <div class="zona"><div class="caja toda" style="--i:0"><div class="rotulo">En la maqueta</div>
+  <p>Esta pantalla existe en la plataforma. Acá está para que veas viajar la marca del costado.</p></div></div>`;
+for (const [id,n] of [['productos','Productos'],['stock','Lo que hay'],['picking','Huecos de picking'],
+  ['tareas','Tareas'],['inventarios','Inventarios'],['equipo','Equipo'],['pedidos','Pedidos'],['libro','El libro']])
+  PANTALLAS[id] = otra(n);
+
+const cuerpo = document.getElementById('cuerpo'), corredera = document.getElementById('corredera');
+const raiz = document.documentElement;
+
+function contar(el){ const h=+el.dataset.hasta, t0=performance.now(), d=680;
+  const paso=(t)=>{const x=Math.min(1,(t-t0)/d);
+    el.textContent=Math.round(h*(1-Math.pow(1-x,3))).toLocaleString('es-UY');
+    if(x<1)requestAnimationFrame(paso);}; requestAnimationFrame(paso); }
+
+function pintarAmbientes(){
+  const c = document.getElementById('ambientes'); if(!c) return;
+  const puesto = raiz.dataset.amb || 'conteo';
+  c.innerHTML = AMBIENTES.map(([id,n])=>
+    `<i class="amb ${id===puesto?'si':''}" data-amb="${id}" title="${n}"
+      style="background-image:url('../../publico/img/temas/${id==='conteo'?'conteo':id}.webp')"></i>`).join('');
+  c.querySelectorAll('.amb').forEach(a => a.onclick = () => {
+    raiz.dataset.amb = a.dataset.amb; pintarAmbientes();
+  });
+}
+
+const LIBRO = [
+  ['17:42','Se movió','P-0004 · 020101 → MUELLE 1','Diego'],
+  ['17:38','Se preparó','Arroz 1 kg · 240 UN · pedido 4','Richard'],
+  ['17:31','Entró','Cerveza 473 cc · 1.440 UN · carga 12','Richard'],
+  ['17:20','Se contó','010102 · sin diferencia','Diego'],
+  ['17:04','Se ajustó','Yerba 1 kg · −6 UN · Rotura','Martín']
+];
+// EL LIBRO EN VIVO. Es lo más Bro que tiene la plataforma: el depósito
+// moviéndose, firmado, minuto a minuto. El que manda abre la app y ve que
+// las cosas pasan, no una tabla quieta. Los renglones entran de a uno, el
+// más nuevo arriba.
+function pintarLibro(){
+  const c = document.getElementById('libro'); if(!c) return;
+  c.innerHTML = LIBRO.map(([h,que,qué,quien],i)=>`
+    <li style="animation:entrar .5s var(--curva) both;animation-delay:${400 + i*90}ms">
+      <span class="chapa tenue" style="font-size:12px">${h}</span>
+      <span class="pastilla ok" style="background:var(--raya);color:var(--tinta-suave)">${que}</span>
+      <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${qué}</span>
+      <span class="ala-derecha">${quien}</span></li>`).join('');
+}
+
+function pintar(id){
+  cuerpo.innerHTML = (PANTALLAS[id]||otra(id))();
+  cuerpo.querySelectorAll('[data-hasta]').forEach(contar);
+  pintarAmbientes(); pintarLibro();
+  const f = cuerpo.querySelector('#filtro');
+  if(f) f.oninput = () => { const q=f.value.trim().toLowerCase();
+    cuerpo.querySelectorAll('.fila').forEach(x =>
+      x.classList.toggle('fuera', !!q && !x.dataset.busca.includes(q))); };
+}
+function mover(t){ corredera.style.height=t.offsetHeight+'px';
+  corredera.style.transform=`translateY(${t.offsetTop}px)`; }
+document.querySelectorAll('.tecla').forEach(t => t.onclick = () => {
+  document.querySelector('.tecla.activa')?.classList.remove('activa');
+  t.classList.add('activa'); mover(t); pintar(t.dataset.ir); });
+
+// la radio: en la maqueta sólo prende las ondas, en la plataforma es el
+// mismo reproductor que ya tiene el recreo del Bro
+const fm = document.getElementById('fm');
+fm.onclick = () => {
+  const suena = fm.classList.toggle('suena');
+  document.getElementById('icono-play').setAttribute('d',
+    suena ? 'M6 4h4v16H6zM14 4h4v16h-4z' : 'M7 4l13 8-13 8z');
+  document.getElementById('fm-donde').textContent =
+    suena ? 'Sonando ahora' : 'Tocá para oír';
+};
+
+const cla=document.getElementById('b-cla'), osc=document.getElementById('b-osc');
+function tema(m,ev){ const c=()=>{ if(m==='claro') raiz.dataset.modo='claro';
+    else raiz.removeAttribute('data-modo');
+    cla.classList.toggle('si',m==='claro'); osc.classList.toggle('si',m!=='claro'); };
+  raiz.style.setProperty('--cx',(ev?.clientX??innerWidth)+'px');
+  raiz.style.setProperty('--cy',(ev?.clientY??innerHeight)+'px');
+  document.startViewTransition ? document.startViewTransition(c) : c(); }
+cla.onclick=(e)=>tema('claro',e); osc.onclick=(e)=>tema('oscuro',e);
+
+mover(document.querySelector('.tecla.activa')); pintar('hoy');
+</script>
+</body></html>
