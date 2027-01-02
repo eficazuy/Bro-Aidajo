@@ -109,8 +109,48 @@ input::placeholder{color:#6D655B}
 .nota{margin:0;padding:9px 22px;font-size:12px;color:var(--tinta-tenue);
   border-bottom:1px solid var(--borde);background:#0E0C0A}
 .nota b{color:var(--acento-claro)}
+
+/* ------------------------------------------------- EL MODO CLARO
+   Mismo naranja, mismo carbón: lo único que se da vuelta es quién es el
+   fondo y quién la tinta. El blanco no es blanco puro (#FFF) sino un
+   hueso tibio: el carbón de la marca tira a marrón, y un blanco frío al
+   lado se ve sucio.
+
+   Y acá la decisión que no es de gusto: el naranja #E8671C contra blanco
+   da 3,3 de contraste, y para texto hacen falta 4,5. O sea que el naranja
+   de la marca SIRVE para rellenos -el botón, la barrita, el renglón
+   activo- y NO sirve para escribir con él. Por eso en claro "acento-claro"
+   pasa a ser un naranja más oscuro: el nombre quiere decir "el naranja que
+   se lee sobre el fondo", y en oscuro eso es más claro y en claro más
+   oscuro. El texto sobre el naranja sigue siendo casi negro, igual que en
+   el depósito, así que el botón se ve idéntico en los dos modos. */
+[data-modo='claro']{
+  --fondo:#F6F3EE; --superficie:#FFFFFF; --superficie-alta:#FBF8F3;
+  --borde:rgba(25,11,2,.11); --borde-fuerte:rgba(25,11,2,.22);
+  --tinta:#1C1712; --tinta-suave:#554C42; --tinta-tenue:#756A5E;
+  --acento:#E8671C; --acento-claro:#A8430A; --sobre-acento:#190B02;
+  --bien:#1E7B4E; --malo:#B03A28;
+}
+[data-modo='claro'] .costado{background:#EFEAE2}
+[data-modo='claro'] .nota{background:#EFEAE2}
+[data-modo='claro'] tbody tr:hover{background:#FFFFFF}
+[data-modo='claro'] tbody td{border-bottom-color:rgba(25,11,2,.07)}
+[data-modo='claro'] input::placeholder{color:#9A9085}
+[data-modo='claro'] .pastilla{background:rgba(232,103,28,.12)}
+[data-modo='claro'] .pastilla.ok{background:rgba(30,123,78,.12)}
+[data-modo='claro'] .barrita{background:rgba(25,11,2,.12)}
+
+.llave{position:fixed;right:16px;bottom:16px;z-index:9;display:flex;gap:0;
+  border:1px solid var(--borde-fuerte);border-radius:8px;overflow:hidden;
+  background:var(--superficie);box-shadow:0 6px 24px rgba(0,0,0,.25)}
+.llave button{border:0;background:none;color:var(--tinta-suave);font:inherit;
+  font-size:12.5px;font-weight:700;padding:7px 13px;cursor:pointer}
+.llave button.si{background:var(--acento);color:var(--sobre-acento)}
 </style></head><body>
 
+<div class="llave">
+  <button id="b-osc" class="si">Oscuro</button><button id="b-cla">Claro</button>
+</div>
 <div class="pantalla">
   <aside class="costado">
     <div class="logo">Bro<i>°</i><small>Sofisticado</small></div>
@@ -257,4 +297,19 @@ input::placeholder{color:#6D655B}
     </div>
   </main>
 </div>
+<script>
+  // Los ids llevan guión, así que NO existen como variables sueltas: escritos
+  // como b_cla reventaba acá, el tema cambiaba y el botón quedaba sin marcar.
+  const raiz = document.documentElement;
+  const cla = document.getElementById('b-cla');
+  const osc = document.getElementById('b-osc');
+  const poner = (modo) => {
+    if (modo === 'claro') raiz.dataset.modo = 'claro';
+    else raiz.removeAttribute('data-modo');
+    cla.classList.toggle('si', modo === 'claro');
+    osc.classList.toggle('si', modo !== 'claro');
+  };
+  cla.onclick = () => poner('claro');
+  osc.onclick = () => poner('oscuro');
+</script>
 </body></html>
